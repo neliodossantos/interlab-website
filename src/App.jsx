@@ -1,0 +1,1466 @@
+import { useEffect, useState } from 'react';
+
+/* ------------------------------------------------------------------ */
+/*  Ícones                                                            */
+/* ------------------------------------------------------------------ */
+
+const Arrow = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const Check = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="m5 12.5 4.5 4.5L19 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const MenuIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
+
+const CloseIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
+
+const Trophy = () => (
+  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M7 4h10v4a5 5 0 0 1-10 0V4Z" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3M12 13v4M8 20h8M9 17h6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const CalendarIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="3.5" y="5" width="17" height="15" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+const UsersIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="9" cy="8.5" r="3.2" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5M16 5.6a3 3 0 0 1 0 5.8M17.5 14.8c1.9.5 3 2.1 3 4.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+const Instagram = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="3.5" y="3.5" width="17" height="17" rx="5" stroke="currentColor" strokeWidth="1.6" />
+    <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.6" />
+    <circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" />
+  </svg>
+);
+
+/* ------------------------------------------------------------------ */
+/*  Conteúdo                                                          */
+/* ------------------------------------------------------------------ */
+
+const NAV_LINKS = [
+  { id: 'sobre', label: 'O InterLab' },
+  { id: 'calendario', label: 'Calendário' },
+  { id: 'regulamento', label: 'Regulamento' },
+  { id: 'premios', label: 'Prémios' },
+  { id: 'jurados', label: 'Pessoas' },
+  { id: 'parceiros', label: 'Parceiros' },
+];
+
+const PHASES = [
+  {
+    n: '01',
+    tag: 'Formação',
+    dates: '11 — 15 de Janeiro',
+    days: '5 dias',
+    title: 'Preparar',
+    text: 'Cinco sessões de preparação para dar às equipas o método e as ferramentas certas.',
+    items: [
+      'Problema, pesquisa e validação',
+      'Design Thinking e ideação',
+      'Produto, negócio e viabilidade',
+      'Prototipagem e MVP',
+      'Pitch e storytelling',
+    ],
+  },
+  {
+    n: '02',
+    tag: 'Desenvolvimento',
+    dates: '18 — 21 de Janeiro',
+    days: '4 dias',
+    title: 'Construir',
+    text: 'As equipas investigam, testam e desenvolvem a solução, com acompanhamento de mentores.',
+    items: ['Trabalho autónomo em equipa', 'Sessões de mentoria', 'Testes com utilizadores', 'Preparação da entrega'],
+  },
+  {
+    n: '03',
+    tag: 'Final',
+    dates: '22 de Janeiro',
+    days: '1 dia',
+    title: 'Apresentar',
+    text: 'Pitch dos projetos perante um júri de académicos, profissionais e representantes de parceiros.',
+    items: ['Apresentação ao júri', 'Perguntas e respostas', 'Avaliação dos projetos', 'Anúncio dos vencedores'],
+  },
+];
+
+const REQUIREMENTS = [
+  {
+    n: '01',
+    title: 'Equipas de 4 estudantes',
+    text: 'Cada equipa tem quatro elementos. Forma a tua ou inscreve-te sozinho e junta-te a outros participantes.',
+  },
+  {
+    n: '02',
+    title: 'Duas faculdades, no mínimo',
+    text: 'As equipas devem juntar pelo menos duas faculdades diferentes, para evitar perfis todos iguais.',
+  },
+  {
+    n: '03',
+    title: 'Não precisas de programar',
+    text: 'Soluções podem ser produtos digitais, serviços, processos, protótipos ou modelos de negócio.',
+  },
+  {
+    n: '04',
+    title: 'Um problema real',
+    text: 'O ponto de partida é sempre um problema concreto. Primeiro compreender, depois construir.',
+  },
+];
+
+const CRITERIA = [
+  'Relevância do problema',
+  'Pesquisa e validação',
+  'Qualidade da solução',
+  'Criatividade',
+  'Viabilidade',
+  'Execução e prototipagem',
+  'Potencial de impacto',
+  'Pitch e apresentação',
+];
+
+const ROLES = [
+  {
+    key: 'formadores',
+    kicker: 'Formação',
+    title: 'Formadores',
+    text: 'Partilham conhecimento nas sessões de preparação: problema, ideação, produto, prototipagem e pitch.',
+  },
+  {
+    key: 'mentores',
+    kicker: 'Acompanhamento',
+    title: 'Mentores',
+    text: 'Acompanham as equipas durante o desenvolvimento, com perguntas certas e experiência de mercado.',
+  },
+  {
+    key: 'juri',
+    kicker: 'Avaliação',
+    title: 'Júri',
+    text: 'Académicos, profissionais e representantes de parceiros avaliam os projetos na apresentação final.',
+  },
+];
+
+const PARTNER_WAYS = [
+  'Apoio financeiro',
+  'Equipamentos e recursos',
+  'Cursos e certificações',
+  'Alimentação e materiais',
+  'Mentoria e profissionais',
+  'Visitas e contacto com o mercado',
+];
+
+const PARTNER_GAINS = [
+  'Aproximação à comunidade universitária',
+  'Contacto antecipado com novos talentos',
+  'Fortalecimento da marca empregadora',
+  'Participação na formação de futuros profissionais',
+];
+
+const initialPartner = {
+  organizacao: '',
+  nome: '',
+  email: '',
+  telefone: '',
+  website: '',
+  participacao: '',
+  mensagem: '',
+};
+
+const initialForm = {
+  nome: '',
+  email: '',
+  telefone: '',
+  faculdade: '',
+  curso: '',
+  ano: '',
+  equipa: '',
+  nomeEquipa: '',
+  motivacao: '',
+  consent: false,
+};
+
+/* ------------------------------------------------------------------ */
+/*  Componentes                                                       */
+/* ------------------------------------------------------------------ */
+
+function Navbar() {
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [active, setActive] = useState('sobre');
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const ids = [...NAV_LINKS.map((l) => l.id), 'inscricao'];
+    const sections = ids.map((id) => document.getElementById(id)).filter(Boolean);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (visible) setActive(visible.target.id);
+      },
+      { rootMargin: '-45% 0px -50% 0px', threshold: [0, 0.2, 0.6] }
+    );
+    sections.forEach((s) => observer.observe(s));
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    document.body.classList.toggle('menu-open', open);
+    return () => document.body.classList.remove('menu-open');
+  }, [open]);
+
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <header className={`nav ${scrolled ? 'nav--solid' : ''} ${open ? 'nav--open' : ''}`}>
+      <div className="nav__inner wrap">
+        <a href="#top" className="nav__logo" aria-label="InterLab — início">
+          <img src="/assets/logo-white.svg" alt="InterLab — hackathon multidisciplinar" />
+        </a>
+
+        <nav className="nav__links" aria-label="Navegação principal">
+          {NAV_LINKS.map((link) => (
+            <a
+              key={link.id}
+              href={`#${link.id}`}
+              className={active === link.id ? 'is-active' : ''}
+              onClick={() => setOpen(false)}
+            >
+              {link.label}
+            </a>
+          ))}
+        </nav>
+
+        <a href="#inscricao" className="btn btn--sm nav__cta">
+          Inscrever-me
+          <Arrow size={16} />
+        </a>
+
+        <button
+          type="button"
+          className="nav__toggle"
+          aria-expanded={open}
+          aria-controls="mobile-menu"
+          aria-label={open ? 'Fechar menu' : 'Abrir menu'}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? <CloseIcon /> : <MenuIcon />}
+        </button>
+      </div>
+
+      <div className="nav__drawer" id="mobile-menu" hidden={!open}>
+        {NAV_LINKS.map((link) => (
+          <a key={link.id} href={`#${link.id}`} onClick={() => setOpen(false)}>
+            {link.label}
+            <Arrow size={18} />
+          </a>
+        ))}
+        <a href="#inscricao" className="btn btn--primary nav__drawer-cta" onClick={() => setOpen(false)}>
+          Inscrever-me
+          <Arrow size={18} />
+        </a>
+      </div>
+    </header>
+  );
+}
+
+const BRANCHES = [
+  { label: 'Ideias', x: '12%', y: '15%' },
+  { label: 'Soluções', x: '88%', y: '18%' },
+  { label: 'Transformações', x: '16%', y: '85%' },
+  { label: 'Impacto real', x: '86%', y: '81%' },
+];
+
+function Hero() {
+  return (
+    <section className="hero" id="top">
+      <div className="hero__grid" aria-hidden="true" />
+      <div className="hero__glow" aria-hidden="true" />
+
+      <div className="wrap hero__inner">
+        <div className="hero__visual" aria-hidden="true">
+          <svg className="hero__branches" viewBox="0 0 1000 500" fill="none">
+            <path d="M392 190 Q300 158 192 94" />
+            <path d="M608 182 Q700 148 808 102" />
+            <path d="M396 314 Q312 350 256 402" />
+            <path d="M604 316 Q696 346 782 390" />
+            <circle cx="192" cy="94" r="3" />
+            <circle cx="808" cy="102" r="3" />
+            <circle cx="256" cy="402" r="3" />
+            <circle cx="782" cy="390" r="3" />
+          </svg>
+          <img src="/assets/hero-3d.png" alt="" className="hero__image" />
+          <div className="hero__nodes">
+            {BRANCHES.map((branch, i) => (
+              <span
+                className="hero__node"
+                key={branch.label}
+                style={{ '--x': branch.x, '--y': branch.y, '--i': i }}
+              >
+                <span className="hero__node-dot" />
+                {branch.label}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="hero__copy">
+          <p className="eyebrow">
+            <span className="dot" />
+            Hackathon multidisciplinar · AEUCAN
+          </p>
+
+          <h1 className="hero__title">
+            Uma ideia não chega.
+            <span className="accent">Transforma-a numa solução.</span>
+          </h1>
+
+          <p className="hero__lede">
+            Um hackathon multidisciplinar onde ideias se ramificam em soluções reais.
+          </p>
+
+          <div className="hero__actions">
+            <a href="#inscricao" className="btn btn--primary">
+              Inscrever-me
+              <Arrow />
+            </a>
+            <a href="#calendario" className="btn btn--ghost">
+              Ver o calendário
+            </a>
+          </div>
+
+          <div className="hero__meta">
+            <div className="hero__meta-item">
+              <CalendarIcon />
+              <div>
+                <span>11 — 22 de Janeiro</span>
+                <small>Duas semanas de atividade</small>
+              </div>
+            </div>
+            <div className="hero__meta-sep" aria-hidden="true" />
+            <div className="hero__meta-item">
+              <UsersIcon />
+              <div>
+                <span>Equipas de 4</span>
+                <small>Mínimo de duas faculdades</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+            <div className="hero__footer">
+        <div className="wrap hero__footer-inner">
+          <span>Coordenação da Faculdade de Engenharia da AEUCAN</span>
+          <a href="https://whatsapp.com/channel/0029Vb8yA60LY6cxnqD4m82M" target="_blank" rel="noopener noreferrer">Descobrir o InterLab <Arrow size={16} /></a>
+        </div>
+        <div className="hero__footer__partners">
+          <a href="https://www.instagram.com/coordenacao_feucan?cnvx=dDB1cXpuZDBsY2pq" target="_blank" rel="noopener noreferrer" className="hero__foot-link">
+            <Instagram size={18} />
+            <span className="hero__foot-handle">@coordenacao_feucan</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Marquee() {
+  const items = ['Investigar', 'Colaborar', 'Experimentar', 'Construir'];
+  const row = [...items, ...items, ...items, ...items];
+  return (
+    <div className="marquee" aria-hidden="true">
+      <div className="marquee__track">
+        {row.map((item, i) => (
+          <span key={`${item}-${i}`}>
+            {item}
+            <b>✳</b>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function About() {
+  return (
+    <section className="section section--light" id="sobre">
+      <div className="wrap">
+        <div className="section-head">
+          <p className="eyebrow eyebrow--dark" data-reveal>
+            <span className="dot" />
+            01 — O InterLab
+          </p>
+          <div className="section-head__row">
+            <h2 data-reveal>
+              Um hackathon
+              multidisciplinar.
+              <span className="accent">Não só de</span>
+              <span className="accent">tecnologia.</span>
+            </h2>
+            <p className="section-head__note" data-reveal>
+              Promovido pela Coordenação da Faculdade de Engenharia da AEUCAN, durante duas semanas.
+            </p>
+          </div>
+        </div>
+
+        <div className="about">
+          <div className="about__text" data-reveal>
+            <p className="lead">
+              Durante duas semanas, estudantes de diferentes áreas identificam problemas reais,
+              investigam, desenvolvem soluções e apresentam-nas perante um júri.
+            </p>
+            <p>
+              Não é uma competição exclusivamente tecnológica. As soluções podem assumir a forma de
+              produtos digitais, serviços, processos, protótipos, modelos de negócio ou outras respostas
+              adequadas ao problema identificado.
+            </p>
+            <p>
+              Um mesmo problema pode exigir tecnologia, negócio, comunicação, comportamento, direito e
+              outras perspetivas. É nesse encontro que o InterLab acontece.
+            </p>
+
+            <div className="pillars">
+              {['Investigação', 'Colaboração', 'Experimentação', 'Construção'].map((p, i) => (
+                <span key={p} className="pillar">
+                  <b>0{i + 1}</b>
+                  {p}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <figure className="about__media" data-reveal>
+            <img src="/assets/evento.jpg" alt="Sessão do InterLab com um participante a apresentar" />
+            <figcaption>
+              <span className="dot" />
+              Mais do que ter uma ideia, o desafio é transformá-la numa solução.
+            </figcaption>
+          </figure>
+        </div>
+
+        <div className="stats" data-reveal>
+          <div className="stat">
+            <strong>04</strong>
+            <span>Estudantes por equipa</span>
+          </div>
+          <div className="stat">
+            <strong>2+</strong>
+            <span>Faculdades por equipa</span>
+          </div>
+          <div className="stat">
+            <strong>10</strong>
+            <span>Dias de atividade</span>
+          </div>
+          <div className="stat">
+            <strong>05</strong>
+            <span>Sessões de formação</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Schedule() {
+  return (
+    <section className="section section--dark" id="calendario">
+      <div className="section-grid" aria-hidden="true" />
+      <div className="wrap">
+        <div className="section-head">
+          <p className="eyebrow" data-reveal>
+            <span className="dot" />
+            02 — Calendário
+          </p>
+          <div className="section-head__row">
+            <h2 data-reveal>
+              Três fases.
+              <span className="accent"> Uma solução.</span>
+            </h2>
+            <p className="section-head__note" data-reveal>
+              Da formação ao pitch final, cada fase prepara a seguinte. Guarda estas datas.
+            </p>
+          </div>
+        </div>
+
+        <div className="timeline">
+          {PHASES.map((phase) => (
+            <article className="phase" key={phase.n} data-reveal>
+              <div className="phase__top">
+                <span className="phase__n">{phase.n}</span>
+                <span className="phase__tag">{phase.tag}</span>
+              </div>
+              <p className="phase__dates">{phase.dates}</p>
+              <h3>{phase.title}</h3>
+              <p className="phase__text">{phase.text}</p>
+              <ul className="phase__list">
+                {phase.items.map((item) => (
+                  <li key={item}>
+                    <Check size={15} />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+
+        <div className="schedule-note" data-reveal>
+          <span className="schedule-note__day">22/01</span>
+          <p>
+            <strong>Dia da final.</strong> Apresentação ao júri, perguntas e respostas, e anúncio dos
+            vencedores. A entrada é aberta à comunidade universitária.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Rules() {
+  return (
+    <section className="section section--light" id="regulamento">
+      <div className="wrap">
+        <div className="section-head">
+          <p className="eyebrow eyebrow--dark" data-reveal>
+            <span className="dot" />
+            03 — Regulamento
+          </p>
+          <div className="section-head__row">
+            <h2 data-reveal>
+              Quem pode participar
+              <span className="accent"> e&nbsp;como.</span>
+            </h2>
+            <p className="section-head__note" data-reveal>
+              Regras simples. O que conta é a vontade de investigar, colaborar e construir.
+            </p>
+          </div>
+        </div>
+
+        <div className="requirements">
+          {REQUIREMENTS.map((req) => (
+            <article className="req" key={req.n} data-reveal>
+              <span className="req__n">{req.n}</span>
+              <h3>{req.title}</h3>
+              <p>{req.text}</p>
+            </article>
+          ))}
+        </div>
+
+        <div className="criteria" data-reveal>
+          <div className="criteria__intro">
+            <h3>Como os projetos são avaliados</h3>
+            <p>Oito critérios, olhados em conjunto. Não há uma fórmula única para ganhar.</p>
+            <div className="callout">
+              <span className="callout__icon"><Check size={16} /></span>
+              <p>
+                Não é necessário saber programar para participar.
+                <strong> Saber pensar, sim.</strong>
+              </p>
+            </div>
+          </div>
+
+          <ol className="criteria__list">
+            {CRITERIA.map((c, i) => (
+              <li key={c}>
+                <span>{String(i + 1).padStart(2, '0')}</span>
+                {c}
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <p className="rules-foot" data-reveal>
+          O regulamento completo é partilhado com todos os participantes inscritos antes do início da
+          atividade.
+          <br></br>
+          {/* <a className="rules-foot-link" href="https://www.instagram.com/coordenacao_feucan?cnvx=dDB1cXpuZDBsY2pq" target="_blank" rel="noopener noreferrer">
+            <Instagram size={18} />
+            <span className="hero__foot-handle">@coordenacao_feucan</span>
+          </a> */}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function Prizes() {
+  return (
+    <section className="section section--dark" id="premios">
+      <div className="section-grid" aria-hidden="true" />
+      <div className="wrap">
+        <div className="section-head">
+          <p className="eyebrow" data-reveal>
+            <span className="dot" />
+            04 — Prémios
+          </p>
+          <div className="section-head__row">
+            <h2 data-reveal>
+              O trabalho merece
+              <span className="accent"> reconhecimento.</span>
+            </h2>
+            <p className="section-head__note" data-reveal>
+              Prémios em dinheiro, formação e oportunidades para dar continuidade ao projeto.
+            </p>
+          </div>
+        </div>
+
+        <div className="prizes">
+          <article className="prize prize--first" data-reveal>
+            <div className="prize__head">
+              <span className="prize__badge">Primeiro lugar</span>
+              <Trophy />
+            </div>
+            <p className="prize__amount">
+              1.000.000<span>,00 AOA</span>
+            </p>
+            <p className="prize__desc">
+              Para a equipa com a solução mais completa e relevante.
+            </p>
+            <ul className="prize__perks">
+              {['Medalhas', 'Certificados', 'Troféu', 'Formações', 'Estágio', 'Continuidade do projeto'].map(
+                (perk) => (
+                  <li key={perk}>
+                    <Check size={14} />
+                    {perk}
+                  </li>
+                )
+              )}
+            </ul>
+          </article>
+
+          <div className="prizes__side">
+            <article className="prize prize--people" data-reveal>
+              <span className="prize__badge prize__badge--soft">People&apos;s Choice</span>
+              <p className="prize__amount">
+                200.000<span>,00 AOA</span>
+              </p>
+              <p className="prize__desc">Escolhido pelo público durante a final.</p>
+            </article>
+
+            <article className="prize prize--total" data-reveal>
+              <p className="prize__label">Premiação monetária prevista</p>
+              <p className="prize__amount">
+                1.200.000<span>,00 AOA</span>
+              </p>
+              <p className="prize__desc">
+                O segundo e terceiro lugares podem ainda receber equipamentos, formações, vouchers,
+                certificações ou outras oportunidades dos parceiros.
+              </p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function People() {
+  return (
+    <section className="section section--light" id="jurados">
+      <div className="wrap">
+        <div className="section-head">
+          <p className="eyebrow eyebrow--dark" data-reveal>
+            <span className="dot" />
+            05 — Pessoas
+          </p>
+          <div className="section-head__row">
+            <h2 data-reveal>
+              Jurados, mentores
+              <span className="accent"> e&nbsp;formadores.</span>
+            </h2>
+            <p className="section-head__note" data-reveal>
+              Profissionais e académicos que acompanham os participantes em todo o processo.
+            </p>
+          </div>
+        </div>
+
+        <div className="roles">
+          {ROLES.map((role) => (
+            <article className="role" key={role.key} data-reveal>
+              <div className="role__avatar" aria-hidden="true">
+                <img src="/assets/icon-green.svg" alt="" />
+              </div>
+              <p className="role__kicker">{role.kicker}</p>
+              <h3>{role.title}</h3>
+              <p className="role__text">{role.text}</p>
+              <p className="role__status">
+                <span className="dot" />
+                Nomes a anunciar
+              </p>
+            </article>
+          ))}
+        </div>
+
+        <div className="people-cta" data-reveal>
+          <div>
+            <h3>Queres partilhar o teu conhecimento?</h3>
+            <p>Formadores, mentores e jurados: a organização está a receber manifestações de interesse.</p>
+          </div>
+          <a
+            className="btn btn--dark"
+            href="https://instagram.com/inter.lab"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Instagram />
+            Falar com a organização
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PartnerDialog({ onClose }) {
+  const [form, setForm] = useState(initialPartner);
+  const [errors, setErrors] = useState({});
+  const [submitted, setSubmitted] = useState(null);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    document.body.classList.add('modal-open');
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.classList.remove('modal-open');
+    };
+  }, [onClose]);
+
+  const update = (event) => {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+    setErrors((current) => {
+      if (!current[name]) return current;
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
+  };
+
+  const validate = () => {
+    const next = {};
+    if (form.organizacao.trim().length < 2) next.organizacao = 'Indica o nome da organização.';
+    if (form.nome.trim().length < 3) next.nome = 'Escreve o nome do responsável.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim()))
+      next.email = 'Escreve um email válido.';
+    if (form.telefone.trim() && !/^[+\d][\d\s-]{7,16}$/.test(form.telefone.trim()))
+      next.telefone = 'Escreve um número de telefone válido.';
+    return next;
+  };
+
+  const onSubmit = (event) => {
+    event.preventDefault();
+    const next = validate();
+    setErrors(next);
+    if (Object.keys(next).length > 0) {
+      document.querySelector('.modal [aria-invalid="true"]')?.focus();
+      return;
+    }
+    const record = { ...form, submittedAt: new Date().toISOString() };
+    try {
+      localStorage.setItem('interlab:parceiro', JSON.stringify(record));
+    } catch {
+      /* armazenamento indisponível */
+    }
+    setSubmitted(record);
+  };
+
+  return (
+    <div
+      className="modal"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="modal__panel" role="dialog" aria-modal="true" aria-labelledby="parceiro-titulo">
+        <button type="button" className="modal__close" onClick={onClose} aria-label="Fechar">
+          <CloseIcon />
+        </button>
+
+        {submitted ? (
+          <div className="success" role="status">
+            <span className="success__icon">
+              <Check size={26} />
+            </span>
+            <p className="eyebrow eyebrow--dark">
+              <span className="dot" />
+              Pedido registado
+            </p>
+            <h3>Obrigado, {submitted.nome.split(' ')[0]}.</h3>
+            <p>
+              Registámos o interesse de <strong>{submitted.organizacao}</strong>. A organização do
+              InterLab entra em contacto através de <strong>{submitted.email}</strong>.
+            </p>
+            <p className="success__note">
+              Demonstração: os dados ficam guardados apenas neste navegador. Liga o formulário a um
+              serviço de submissão antes de publicar.
+            </p>
+            <button type="button" className="btn btn--dark" onClick={onClose}>
+              Fechar
+            </button>
+          </div>
+        ) : (
+          <form className="form" onSubmit={onSubmit} noValidate>
+            <div className="modal__head">
+              <p className="eyebrow eyebrow--dark">
+                <span className="dot" />
+                Parceria
+              </p>
+              <h3 id="parceiro-titulo">Quero ser parceiro</h3>
+              <p>
+                Diz-nos quem és e como gostarias de participar. A organização responde em poucos
+                dias.
+              </p>
+            </div>
+
+            <div className="form__grid">
+              <div className={`field ${errors.organizacao ? 'field--error' : ''}`}>
+                <label htmlFor="organizacao">Organização *</label>
+                <input
+                  id="organizacao"
+                  name="organizacao"
+                  value={form.organizacao}
+                  onChange={update}
+                  placeholder="Nome da empresa ou instituição"
+                  aria-invalid={Boolean(errors.organizacao)}
+                  aria-describedby={errors.organizacao ? 'organizacao-error' : undefined}
+                  autoFocus
+                />
+                {errors.organizacao && (
+                  <p className="error" id="organizacao-error">{errors.organizacao}</p>
+                )}
+              </div>
+
+              <div className={`field ${errors.nome ? 'field--error' : ''}`}>
+                <label htmlFor="parceiro-nome">Nome do responsável *</label>
+                <input
+                  id="parceiro-nome"
+                  name="nome"
+                  value={form.nome}
+                  onChange={update}
+                  placeholder="Primeiro e último nome"
+                  aria-invalid={Boolean(errors.nome)}
+                  aria-describedby={errors.nome ? 'parceiro-nome-error' : undefined}
+                  autoComplete="name"
+                />
+                {errors.nome && (
+                  <p className="error" id="parceiro-nome-error">{errors.nome}</p>
+                )}
+              </div>
+
+              <div className={`field ${errors.email ? 'field--error' : ''}`}>
+                <label htmlFor="parceiro-email">Email *</label>
+                <input
+                  id="parceiro-email"
+                  name="email"
+                  type="email"
+                  value={form.email}
+                  onChange={update}
+                  placeholder="nome@empresa.com"
+                  aria-invalid={Boolean(errors.email)}
+                  aria-describedby={errors.email ? 'parceiro-email-error' : undefined}
+                  autoComplete="email"
+                />
+                {errors.email && (
+                  <p className="error" id="parceiro-email-error">{errors.email}</p>
+                )}
+              </div>
+
+              <div className={`field ${errors.telefone ? 'field--error' : ''}`}>
+                <label htmlFor="parceiro-telefone">
+                  Telefone <span className="optional">(opcional)</span>
+                </label>
+                <input
+                  id="parceiro-telefone"
+                  name="telefone"
+                  type="tel"
+                  value={form.telefone}
+                  onChange={update}
+                  placeholder="+244 900 000 000"
+                  aria-invalid={Boolean(errors.telefone)}
+                  aria-describedby={errors.telefone ? 'parceiro-telefone-error' : undefined}
+                  autoComplete="tel"
+                />
+                {errors.telefone && (
+                  <p className="error" id="parceiro-telefone-error">{errors.telefone}</p>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor="parceiro-website">
+                  Website <span className="optional">(opcional)</span>
+                </label>
+                <input
+                  id="parceiro-website"
+                  name="website"
+                  value={form.website}
+                  onChange={update}
+                  placeholder="empresa.com"
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="parceiro-participacao">
+                  Forma de participação <span className="optional">(opcional)</span>
+                </label>
+                <select
+                  id="parceiro-participacao"
+                  name="participacao"
+                  value={form.participacao}
+                  onChange={update}
+                >
+                  <option value="">Ainda não sei</option>
+                  {PARTNER_WAYS.map((way) => (
+                    <option key={way} value={way}>
+                      {way}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field field--full">
+                <label htmlFor="parceiro-mensagem">
+                  Mensagem <span className="optional">(opcional)</span>
+                </label>
+                <textarea
+                  id="parceiro-mensagem"
+                  name="mensagem"
+                  rows="3"
+                  value={form.mensagem}
+                  onChange={update}
+                  placeholder="Conta-nos o que a tua organização pode trazer ao InterLab."
+                />
+              </div>
+            </div>
+
+            <button type="submit" className="btn btn--primary form__submit">
+              Enviar pedido de parceria
+              <Arrow />
+            </button>
+            <p className="form__note">* Campos obrigatórios</p>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Partners() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <section className="section section--dark" id="parceiros">
+      <div className="section-grid" aria-hidden="true" />
+      <div className="wrap">
+        <div className="section-head">
+          <p className="eyebrow" data-reveal>
+            <span className="dot" />
+            06 — Parceiros
+          </p>
+          <div className="section-head__row">
+            <h2 data-reveal>
+              Não procuramos apenas patrocinadores.
+              <span className="accent"> Procuramos parceiros do processo.</span>
+            </h2>
+            <p className="section-head__note" data-reveal>
+              Procuramos organizações interessadas em construir esta experiência com os estudantes.
+            </p>
+          </div>
+        </div>
+
+        <div className="partners">
+          <div className="partners__col" data-reveal>
+            <h3>Porquê ser parceiro</h3>
+            <p className="partners__text">
+              Ver os estudantes em ação — a investigar, colaborar, resolver problemas e comunicar ideias
+              — diz mais do que qualquer currículo.
+            </p>
+            <ul className="gain-list">
+              {PARTNER_GAINS.map((gain) => (
+                <li key={gain}>
+                  <Check size={16} />
+                  {gain}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="partners__col" data-reveal>
+            <h3>Formas de participar</h3>
+            <div className="way-grid">
+              {PARTNER_WAYS.map((way) => (
+                <span key={way} className="way">
+                  {way}
+                </span>
+              ))}
+            </div>
+            <p className="partners__small">
+              Cada parceiro escolhe a forma que melhor se enquadra nos seus objetivos e recursos.
+            </p>
+          </div>
+        </div>
+
+        <div className="logos" data-reveal>
+          {['Parceiro principal', 'Apoio', 'Media partner'].map((slot) => (
+            <div className="logo-slot" key={slot}>
+              <img src="/assets/icon-white.svg" alt="" aria-hidden="true" />
+              <span>{slot}</span>
+              <small>Espaço disponível</small>
+            </div>
+          ))}
+        </div>
+
+        <div className="partners__foot" data-reveal>
+          <p>
+            O teu logotipo pode estar aqui. Fala com a organização e junta-te ao InterLab.
+          </p>
+          <button type="button" className="btn btn--primary" onClick={() => setOpen(true)}>
+            Quero ser parceiro
+            <Arrow />
+          </button>
+        </div>
+      </div>
+
+      {open && <PartnerDialog onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+/* --------------------------- Inscrição ---------------------------- */
+
+function Register() {
+  const [form, setForm] = useState(initialForm);
+  const [errors, setErrors] = useState({});
+  const [submitted, setSubmitted] = useState(null);
+
+  const update = (e) => {
+    const { name, value, type, checked } = e.target;
+    setForm((f) => ({ ...f, [name]: type === 'checkbox' ? checked : value }));
+    setErrors((prev) => {
+      if (!prev[name]) return prev;
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
+  };
+
+  const validate = () => {
+    const next = {};
+    if (form.nome.trim().length < 3) next.nome = 'Escreve o teu nome completo.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) next.email = 'Escreve um email válido.';
+    if (!/^[+\d][\d\s-]{7,16}$/.test(form.telefone.trim())) next.telefone = 'Escreve um número de telefone válido.';
+    if (!form.faculdade.trim()) next.faculdade = 'Indica a tua faculdade.';
+    if (!form.curso.trim()) next.curso = 'Indica o teu curso.';
+    if (!form.ano) next.ano = 'Seleciona o ano que frequentas.';
+    if (!form.equipa) next.equipa = 'Diz-nos se já tens equipa.';
+    if (form.equipa === 'sim' && form.nomeEquipa.trim().length < 2)
+      next.nomeEquipa = 'Escreve o nome da equipa.';
+    if (!form.consent) next.consent = 'Precisamos do teu consentimento para continuar.';
+    return next;
+  };
+
+  const onSubmit = (e) => {
+    e.preventDefault();
+    const next = validate();
+    setErrors(next);
+    if (Object.keys(next).length > 0) {
+      const first = document.querySelector('.field [aria-invalid="true"]');
+      if (first) first.focus();
+      return;
+    }
+    const record = { ...form, submittedAt: new Date().toISOString() };
+    try {
+      localStorage.setItem('interlab:inscricao', JSON.stringify(record));
+    } catch {
+      /* armazenamento indisponível */
+    }
+    setSubmitted(record);
+    window.setTimeout(() => {
+      document.getElementById('inscricao')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  };
+
+  const reset = () => {
+    setForm(initialForm);
+    setErrors({});
+    setSubmitted(null);
+  };
+
+  return (
+    <section className="section section--light register" id="inscricao">
+      <div className="wrap register__inner">
+        <div className="register__copy" data-reveal>
+          <p className="eyebrow eyebrow--dark">
+            <span className="dot" />
+            07 — Inscrição
+          </p>
+          <h2>
+            Dá o primeiro passo.
+            <span className="accent"> O laboratório abre aqui.</span>
+          </h2>
+          <p>
+            A inscrição é individual. Se já tens equipa completa, indica o nome. Se não, junta-te a
+            outros participantes durante a formação.
+          </p>
+
+          <ul className="register__list">
+            <li>
+              <Check size={16} />
+              Inscrições para estudantes universitários
+            </li>
+            <li>
+              <Check size={16} />
+              Equipas de 4, com pelo menos 2 faculdades
+            </li>
+            <li>
+              <Check size={16} />
+              Todas as áreas de conhecimento são bem-vindas
+            </li>
+          </ul>
+
+          <div className="register__contact">
+            <span>Dúvidas?</span>
+            <a className="rules-foot-link" href="https://www.instagram.com/coordenacao_feucan?cnvx=dDB1cXpuZDBsY2pq" target="_blank" rel="noopener noreferrer">
+              <Instagram size={18} />
+              <span className="hero__foot-handle">@coordenacao_feucan</span>
+            </a>
+          </div>
+        </div>
+
+        <div className="register__card" data-reveal>
+          {submitted ? (
+            <div className="success" role="status">
+              <span className="success__icon">
+                <Check size={26} />
+              </span>
+              <p className="eyebrow eyebrow--dark">
+                <span className="dot" />
+                Inscrição submetida
+              </p>
+              <h3>Bem-vindo ao InterLab, {submitted.nome.split(' ')[0]}.</h3>
+              <p>
+                Registámos a tua candidatura{submitted.nomeEquipa ? ` para a equipa ${submitted.nomeEquipa}` : ''}.
+                Vais receber os próximos passos no email <strong>{submitted.email}</strong>.
+              </p>
+              <p className="success__note">
+                Demonstração: os dados ficam guardados apenas neste navegador. Liga o formulário a um
+                serviço de submissão antes de publicar.
+              </p>
+              <button type="button" className="btn btn--dark" onClick={reset}>
+                Nova inscrição
+                <Arrow size={16} />
+              </button>
+            </div>
+          ) : (
+            <form className="form" onSubmit={onSubmit} noValidate>
+              <div className="form__head">
+                <h3>Formulário de inscrição</h3>
+                <span>Demora cerca de 3 minutos</span>
+              </div>
+
+              <div className="form__grid">
+                <div className={`field ${errors.nome ? 'field--error' : ''}`}>
+                  <label htmlFor="nome">Nome completo *</label>
+                  <input
+                    id="nome"
+                    name="nome"
+                    value={form.nome}
+                    onChange={update}
+                    placeholder="Primeiro e último nome"
+                    aria-invalid={Boolean(errors.nome)}
+                    aria-describedby={errors.nome ? 'nome-error' : undefined}
+                    autoComplete="name"
+                  />
+                  {errors.nome && <p className="error" id="nome-error">{errors.nome}</p>}
+                </div>
+
+                <div className={`field ${errors.email ? 'field--error' : ''}`}>
+                  <label htmlFor="email">Email *</label>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    value={form.email}
+                    onChange={update}
+                    placeholder="nome@exemplo.com"
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? 'email-error' : undefined}
+                    autoComplete="email"
+                  />
+                  {errors.email && <p className="error" id="email-error">{errors.email}</p>}
+                </div>
+
+                <div className={`field ${errors.telefone ? 'field--error' : ''}`}>
+                  <label htmlFor="telefone">Telefone *</label>
+                  <input
+                    id="telefone"
+                    name="telefone"
+                    type="tel"
+                    value={form.telefone}
+                    onChange={update}
+                    placeholder="+244 900 000 000"
+                    aria-invalid={Boolean(errors.telefone)}
+                    aria-describedby={errors.telefone ? 'telefone-error' : undefined}
+                    autoComplete="tel"
+                  />
+                  {errors.telefone && <p className="error" id="telefone-error">{errors.telefone}</p>}
+                </div>
+
+                <div className={`field ${errors.faculdade ? 'field--error' : ''}`}>
+                  <label htmlFor="faculdade">Faculdade *</label>
+                  <input
+                    id="faculdade"
+                    name="faculdade"
+                    value={form.faculdade}
+                    onChange={update}
+                    placeholder="Ex.: Faculdade de Engenharia"
+                    aria-invalid={Boolean(errors.faculdade)}
+                    aria-describedby={errors.faculdade ? 'faculdade-error' : undefined}
+                  />
+                  {errors.faculdade && <p className="error" id="faculdade-error">{errors.faculdade}</p>}
+                </div>
+
+                <div className={`field ${errors.curso ? 'field--error' : ''}`}>
+                  <label htmlFor="curso">Curso *</label>
+                  <input
+                    id="curso"
+                    name="curso"
+                    value={form.curso}
+                    onChange={update}
+                    placeholder="Ex.: Engenharia Informática"
+                    aria-invalid={Boolean(errors.curso)}
+                    aria-describedby={errors.curso ? 'curso-error' : undefined}
+                  />
+                  {errors.curso && <p className="error" id="curso-error">{errors.curso}</p>}
+                </div>
+
+                <div className={`field ${errors.ano ? 'field--error' : ''}`}>
+                  <label htmlFor="ano">Ano de frequência *</label>
+                  <select
+                    id="ano"
+                    name="ano"
+                    value={form.ano}
+                    onChange={update}
+                    aria-invalid={Boolean(errors.ano)}
+                    aria-describedby={errors.ano ? 'ano-error' : undefined}
+                  >
+                    <option value="">Seleciona</option>
+                    <option value="1.º ano">1.º ano</option>
+                    <option value="2.º ano">2.º ano</option>
+                    <option value="3.º ano">3.º ano</option>
+                    <option value="4.º ano">4.º ano</option>
+                    <option value="5.º ano">5.º ano</option>
+                  </select>
+                  {errors.ano && <p className="error" id="ano-error">{errors.ano}</p>}
+                </div>
+              </div>
+
+              <fieldset className={`field field--full team ${errors.equipa ? 'field--error' : ''}`}>
+                <legend>Já tens equipa? *</legend>
+                <div className="team__options">
+                  <label className={`radio ${form.equipa === 'sim' ? 'is-checked' : ''}`}>
+                    <input
+                      type="radio"
+                      name="equipa"
+                      value="sim"
+                      checked={form.equipa === 'sim'}
+                      onChange={update}
+                      aria-invalid={Boolean(errors.equipa)}
+                    />
+                    Sim, já tenho equipa
+                  </label>
+                  <label className={`radio ${form.equipa === 'nao' ? 'is-checked' : ''}`}>
+                    <input
+                      type="radio"
+                      name="equipa"
+                      value="nao"
+                      checked={form.equipa === 'nao'}
+                      onChange={update}
+                      aria-invalid={Boolean(errors.equipa)}
+                    />
+                    Ainda não, quero juntar-me
+                  </label>
+                </div>
+                {errors.equipa && <p className="error">{errors.equipa}</p>}
+              </fieldset>
+
+              {form.equipa === 'sim' && (
+                <div className={`field field--full ${errors.nomeEquipa ? 'field--error' : ''}`}>
+                  <label htmlFor="nomeEquipa">Nome da equipa *</label>
+                  <input
+                    id="nomeEquipa"
+                    name="nomeEquipa"
+                    value={form.nomeEquipa}
+                    onChange={update}
+                    placeholder="Ex.: Equipa Horizonte"
+                    aria-invalid={Boolean(errors.nomeEquipa)}
+                    aria-describedby={errors.nomeEquipa ? 'equipa-error' : undefined}
+                  />
+                  {errors.nomeEquipa && <p className="error" id="equipa-error">{errors.nomeEquipa}</p>}
+                </div>
+              )}
+
+              <div className="field field--full">
+                <label htmlFor="motivacao">Porque queres participar? <span className="optional">(opcional)</span></label>
+                <textarea
+                  id="motivacao"
+                  name="motivacao"
+                  rows="3"
+                  value={form.motivacao}
+                  onChange={update}
+                  placeholder="Conta-nos o que te interessa e o que gostarias de construir."
+                />
+              </div>
+
+              <div className={`field field--full consent ${errors.consent ? 'field--error' : ''}`}>
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    name="consent"
+                    checked={form.consent}
+                    onChange={update}
+                    aria-invalid={Boolean(errors.consent)}
+                  />
+                  <span>
+                    Autorizo o uso dos meus dados para a organização do InterLab e aceito o regulamento
+                    de participação. *
+                  </span>
+                </label>
+                {errors.consent && <p className="error">{errors.consent}</p>}
+              </div>
+
+              <button type="submit" className="btn btn--primary form__submit">
+                Submeter inscrição
+                <Arrow />
+              </button>
+              <p className="form__note">* Campos obrigatórios</p>
+            </form>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="footer">
+      <div className="wrap">
+        <div className="footer__top">
+          <div className="footer__brand">
+            <img src="/assets/logo-white.svg" alt="InterLab — hackathon multidisciplinar" />
+            <p>
+              Um hackathon multidisciplinar promovido pela Coordenação da Faculdade de Engenharia da
+              AEUCAN.
+            </p>
+          </div>
+
+          <div className="footer__nav">
+            <h4>Navegar</h4>
+            {NAV_LINKS.map((link) => (
+              <a key={link.id} href={`#${link.id}`}>{link.label}</a>
+            ))}
+            <a href="#inscricao">Inscrição</a>
+          </div>
+
+          <div className="footer__nav">
+            <h4>Contacto</h4>
+            <a className="rules-foot-link" href="https://www.instagram.com/coordenacao_feucan?cnvx=dDB1cXpuZDBsY2pq" target="_blank" rel="noopener noreferrer">
+              <Instagram size={18} />
+              <span className="hero__foot-handle">@coordenacao_feucan</span>
+            </a>
+            <span>Coordenação da Faculdade de Engenharia · AEUCAN</span>
+            <span>Luanda, Angola</span>
+          </div>
+        </div>
+
+        <div className="footer__bottom">
+          <span>© {new Date().getFullYear()} InterLab · AEUCAN</span>
+          <span>Identidade visual: Crhisvan</span>
+          <a href="#top">Voltar ao topo <Arrow size={14} /></a>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  App                                                               */
+/* ------------------------------------------------------------------ */
+
+export default function App() {
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll('[data-reveal]'));
+    if (!('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('in'));
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('in');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }
+    );
+    els.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <>
+      <a className="skip" href="#conteudo">Saltar para o conteúdo</a>
+      <Navbar />
+      <main id="conteudo">
+        <Hero />
+        <Marquee />
+        <About />
+        <Schedule />
+        <Rules />
+        <Prizes />
+        <People />
+        <Partners />
+        <Register />
+      </main>
+      <Footer />
+    </>
+  );
+}
