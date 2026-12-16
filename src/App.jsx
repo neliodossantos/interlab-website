@@ -177,6 +177,11 @@ const ROLES = [
   },
 ];
 
+// Parceiros confirmados. Com a lista vazia, esta zona não aparece no site.
+// Exemplo: { name: 'Nome', type: 'Parceiro principal', logo: '/assets/parceiros/nome.svg', url: 'https://…' }
+// O logótipo e o endereço são opcionais; os logótipos ficam sobre fundo branco.
+const PARTNERS = [];
+
 const PARTNER_WAYS = [
   'Apoio financeiro',
   'Equipamentos e recursos',
@@ -1065,14 +1070,27 @@ function Partners() {
           </div>
         </div>
 
-        <div className="logos" data-reveal>
-          {['Parceiro principal', 'Apoio', 'Media partner'].map((slot) => (
-            <button type="button" className="logo-slot" key={slot} onClick={openDialog}>
-              <span>{slot}</span>
-              <small>Espaço disponível</small>
-            </button>
-          ))}
-        </div>
+        {PARTNERS.length > 0 && (
+          <ul className="logos" data-reveal>
+            {PARTNERS.map((partner) => {
+              const brand = partner.logo ? (
+                <img src={partner.logo} alt={partner.name} loading="lazy" />
+              ) : (
+                <strong>{partner.name}</strong>
+              );
+              return (
+                <li className="logo-slot" key={partner.name}>
+                  {partner.url ? (
+                    <a href={partner.url} target="_blank" rel="noreferrer">{brand}</a>
+                  ) : (
+                    brand
+                  )}
+                  <small>{partner.type}</small>
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
         <div className="partners__foot" data-reveal>
           <p>

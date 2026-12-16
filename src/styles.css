@@ -827,12 +827,6 @@ h2 .accent {
   color: var(--forest);
 }
 
-.team-scene__sum .team-scene__total.is-in {
-  border-color: #04160e;
-  background: #04160e;
-  color: #fff;
-}
-
 .team-scene__stage {
   --w: clamp(72px, 8.4vw, 116px);
   --h: calc(var(--w) * 4.7);
@@ -840,6 +834,18 @@ h2 .accent {
   place-items: center;
   height: calc(var(--h) * 1.16);
   perspective: 1300px;
+  transition: opacity 0.45s ease;
+}
+
+.team-scene__stage.is-leaving {
+  opacity: 0;
+}
+
+/* No regresso ao início, tudo muda de sítio de uma vez, ainda invisível. */
+.is-reset .panel,
+.is-reset .panel::after,
+.is-reset .team-scene__shadow {
+  transition: none;
 }
 
 .team-scene__world {
@@ -913,15 +919,7 @@ h2 .accent {
 }
 
 .panel.is-alone {
-  transform: rotateX(0deg);
-  transition-duration: 0.45s;
-  animation: panel-wobble 0.65s ease-in 0.45s;
-}
-
-.panel.is-fallen {
-  transform: rotateX(86deg);
-  transition: transform 0.75s cubic-bezier(0.55, 0, 0.9, 0.5);
-  animation: panel-land 0.35s ease-out 0.75s;
+  transform: none;
 }
 
 .panel.is-joined {
@@ -931,27 +929,6 @@ h2 .accent {
 .panel.is-away {
   opacity: 0;
   transform: translateX(calc(var(--slot) + var(--w) * 2.4)) rotateY(calc(var(--side) * -70deg));
-}
-
-@keyframes panel-wobble {
-  0% {
-    transform: rotateX(0deg);
-  }
-  40% {
-    transform: rotateX(-5deg);
-  }
-  80% {
-    transform: rotateX(6deg);
-  }
-  100% {
-    transform: rotateX(0deg);
-  }
-}
-
-@keyframes panel-land {
-  40% {
-    transform: rotateX(80deg);
-  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1483,9 +1460,11 @@ h2 .accent {
 
 .logos {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 14px;
-  margin-top: 2.6rem;
+  margin: 2.6rem 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .logo-slot {
@@ -1493,31 +1472,33 @@ h2 .accent {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: 104px;
+  gap: 10px;
+  min-height: 132px;
   padding: 18px;
-  border: 1px dashed rgba(255, 255, 255, 0.34);
   border-radius: 14px;
-  background: transparent;
+  background: #fff;
+  color: var(--forest);
   text-align: center;
-  cursor: pointer;
-  transition: border-color 0.2s, background 0.2s;
 }
 
-.logo-slot:hover {
-  border-color: var(--bright);
-  background: rgba(61, 207, 61, 0.07);
+.logo-slot img {
+  display: block;
+  max-width: min(100%, 200px);
+  height: 56px;
+  object-fit: contain;
 }
 
-.logo-slot span {
-  color: rgba(242, 244, 236, 0.76);
+.logo-slot a {
+  color: inherit;
+}
+
+.logo-slot strong {
   font-family: 'Sora', sans-serif;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 18px;
 }
 
 .logo-slot small {
-  color: rgba(242, 244, 236, 0.66);
+  color: #4a5d55;
   font-size: 13px;
 }
 

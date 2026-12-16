@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 
 const PEOPLE = ['Investiga', 'Desenha', 'Constrói', 'Apresenta'];
 
-// 0: uma peça sozinha; 1: cai; 2 a 5: entram as quatro; 6: o símbolo fica completo.
-const TIMES = [0, 1100, 2700, 3400, 4100, 4800, 5600];
-const DONE = 6;
+// 0: uma peça sozinha, de pé; 1 a 4: juntam-se as quatro; 5: o símbolo fica completo.
+const TIMES = [0, 1400, 2100, 2800, 3500, 4300];
+const DONE = 5;
 // Tempo com o símbolo completo antes de a animação recomeçar.
 const PAUSE = 5000;
+// Saída do conjunto inteiro: as peças só voltam ao início quando já não se veem.
+const LEAVING = 6;
+const LEAVE_MS = 500;
 
 export default function TeamScene() {
   const [step, setStep] = useState(0);
@@ -23,7 +26,10 @@ export default function TeamScene() {
     const play = () => {
       stop();
       timers = TIMES.map((time, i) => setTimeout(() => setStep(i), time));
-      timers.push(setTimeout(play, TIMES[DONE] + PAUSE));
+      timers.push(
+        setTimeout(() => setStep(LEAVING), TIMES[DONE] + PAUSE),
+        setTimeout(play, TIMES[DONE] + PAUSE + LEAVE_MS)
+      );
     };
     // Só corre enquanto a secção está visível.
     const observer = new IntersectionObserver(([entry]) => (entry.isIntersecting ? play() : stop()), {
@@ -42,7 +48,7 @@ export default function TeamScene() {
     scene.current.style.setProperty('--turn', `${((event.clientX - box.left) / box.width - 0.5) * 24}deg`);
   };
 
-  const joined = (i) => step >= i + 2;
+  const joined = (i) => step >= i + 1;
 
   return (
     <section className="team-scene" aria-labelledby="equipa-titulo" onPointerMove={onMove}>
@@ -59,22 +65,20 @@ export default function TeamScene() {
             {PEOPLE.map((person, i) => (
               <li key={person} className={joined(i) ? 'is-in' : ''}>{person}</li>
             ))}
-            <li className={`team-scene__total ${step === DONE ? 'is-in' : ''}`}>Uma solução completa</li>
           </ul>
         </div>
 
         <div
-          className={`team-scene__stage ${step === DONE ? 'is-done' : ''}`}
+          className={`team-scene__stage ${step >= DONE ? 'is-done' : ''} ${step === LEAVING ? 'is-leaving' : ''} ${step === 0 ? 'is-reset' : ''}`}
           ref={stage}
           role="img"
-          aria-label="Uma peça sozinha cai. Quatro peças ligadas ficam de pé e completam o símbolo do InterLab."
+          aria-label="Uma peça sozinha mostra só uma parte. Quatro peças ligadas completam o símbolo do InterLab."
         >
           <div className="team-scene__world" ref={scene}>
             <div className={`team-scene__shadow ${step >= 2 ? 'is-wide' : ''}`} />
             {PEOPLE.map((person, i) => {
               let state = joined(i) ? 'is-joined' : 'is-away';
               if (i === 0 && step === 0) state = 'is-alone';
-              if (i === 0 && step === 1) state = 'is-fallen';
               return (
                 <div className={`panel ${state}`} key={person} style={{ '--n': i, '--side': i % 2 ? -1 : 1 }}>
                   <span>{person}</span>
