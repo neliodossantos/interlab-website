@@ -7,6 +7,7 @@ import { createApp } from './app.mjs';
 import { openDb } from './db.mjs';
 
 const PASSWORD = 'palavra-de-teste';
+const ANA = { nome: 'Ana', email: 'ana@exemplo.com', password: 'segredo-da-ana' };
 
 // Imita a API HTTP do Turso (/v2/pipeline), com os passos e condições que server/db.mjs usa.
 async function fakeTurso(t) {
@@ -81,7 +82,7 @@ async function setup(t, options = {}) {
     };
   };
   const org = client();
-  await org('POST', 'admin/login', { password: PASSWORD });
+  assert.equal((await org('POST', 'admin/conta', { chave: PASSWORD, ...ANA })).status, 200);
   const add = (nome, publicado = true) => org('POST', 'admin/projetos', {
     nome, equipa: `Equipa ${nome}`, resumo: 'Resumo', descricao: 'Descrição', membros: [{ nome: 'Pessoa', curso: 'Curso' }], imagens: [], publicado,
   });
@@ -158,9 +159,10 @@ test('o painel exige sessão; rascunhos e origens externas são recusados', asyn
   const { org, add, client, voter } = await setup(t);
   await add('Público'); await add('Secreto', false);
   const anon = client();
-  for (const [m, p] of [['GET', 'estado'], ['GET', 'codigos.csv'], ['POST', 'estado'], ['POST', 'recomecar'], ['DELETE', 'projetos/1']])
+  for (const [m, p] of [['GET', 'estado'], ['GET', 'codigos.csv'], ['POST', 'estado'], ['POST', 'recomecar'], ['DELETE', 'projetos/1'],
+    ['GET', 'inscricoes'], ['GET', 'inscricoes.csv'], ['GET', 'parceiros'], ['GET', 'organizadores'], ['POST', 'palavra-passe'], ['DELETE', 'inscricoes/1']])
     assert.equal((await anon(m, `admin/${p}`, m === 'POST' ? {} : undefined)).status, 401);
-  assert.equal((await anon('POST', 'admin/login', { password: 'errada' })).status, 401);
+  assert.equal((await anon('POST', 'admin/login', { email: ANA.email, password: 'errada' })).status, 401);
   assert.equal((await anon('GET', 'projetos/secreto')).status, 404);
   assert.equal((await (await voter())('GET', 'votacao')).body.projetos.length, 1);
   assert.equal((await org('POST', 'admin/recomecar', { confirmar: 'APAGAR' }, { origin: 'https://outro.site' })).status, 403);
@@ -204,8 +206,8 @@ test('muitos votos ao mesmo tempo: nenhum se perde e nenhum código vale duas ve
 test('palavra-passe errada muitas vezes bloqueia a entrada', async (t) => {
   const { client } = await setup(t);
   const c = client();
-  for (let i = 0; i < 10; i += 1) assert.equal((await c('POST', 'admin/login', { password: 'errada' })).status, 401);
-  assert.equal((await c('POST', 'admin/login', { password: PASSWORD })).status, 429);
+  for (let i = 0; i < 10; i += 1) assert.equal((await c('POST', 'admin/login', { email: ANA.email, password: 'errada' })).status, 401);
+  assert.equal((await c('POST', 'admin/login', ANA)).status, 429);
 });
 
 nodeTest('sem base de dados ligada, a página pública mostra "em breve"', async (t) => {
@@ -217,6 +219,8 @@ nodeTest('sem base de dados ligada, a página pública mostra "em breve"', async
   const res = await fetch(`${url}/votacao`);
   assert.deepEqual([res.status, (await res.json()).estado], [200, 'breve']);
   assert.equal((await fetch(`${url}/admin/login`, { method: 'POST' })).status, 503);
+  assert.deepEqual(await (await fetch(`${url}/parceiros`)).json(), { parceiros: [] });
+  assert.equal((await fetch(`${url}/inscricoes`, { method: 'POST' })).status, 503);
 });
 
 nodeTest('uma gravação com erro não deixa nada a meio [Turso]', async (t) => {
@@ -233,4 +237,71 @@ nodeTest('o vercel.json encaminha as páginas e a API', async () => {
   for (const path of ['/api/votacao', '/api/admin/projetos/1', '/imagens/a.webp']) assert.equal(target(path), '/api/index');
   assert.equal(target('/nada'), undefined);
   assert.equal(typeof (await import('../api/index.mjs')).default, 'function');
+});
+
+test('contas: chave do servidor, novas contas, remoção e mudança de palavra-passe', async (t) => {
+  const { org, client } = await setup(t);
+  const rui = { nome: 'Rui', email: 'Rui@exemplo.com', password: 'segredo-do-rui' };
+  const c = client();
+  assert.equal((await c('POST', 'admin/conta', { chave: 'errada', ...rui })).status, 401);
+  assert.equal((await org('POST', 'admin/organizadores', { ...rui, password: 'curta' })).body.campo, 'password');
+  assert.equal((await org('POST', 'admin/organizadores', rui)).status, 200);
+  assert.equal((await org('POST', 'admin/organizadores', rui)).status, 409);
+  assert.equal((await c('POST', 'admin/login', rui)).status, 200);
+  const { eu, organizadores } = (await org('GET', 'admin/organizadores')).body;
+  assert.doesNotMatch(JSON.stringify(organizadores), /hash/);
+  assert.equal((await org('DELETE', `admin/organizadores/${eu.id}`)).status, 409);
+
+  const other = client();
+  await other('POST', 'admin/login', ANA);
+  assert.equal((await org('POST', 'admin/palavra-passe', { atual: 'errada', nova: 'outra-palavra' })).status, 400);
+  assert.equal((await org('POST', 'admin/palavra-passe', { atual: ANA.password, nova: 'outra-palavra' })).status, 200);
+  assert.equal((await org('GET', 'admin/estado')).status, 200);
+  assert.equal((await other('GET', 'admin/estado')).status, 401);
+
+  await org('DELETE', `admin/organizadores/${organizadores.find((o) => o.nome === 'Rui').id}`);
+  assert.equal((await c('GET', 'admin/estado')).status, 401);
+  await org('POST', 'admin/logout');
+  assert.equal((await org('GET', 'admin/estado')).status, 401);
+});
+
+const ALUNO = {
+  nome: 'Maria Teste', estudante: '00123', email: 'maria@exemplo.com', telefone: '+244 900 000 000', faculdade: 'Engenharia',
+  curso: '=1+1', ano: '2.º ano', equipa: 'sim', nomeEquipa: 'Horizonte', motivacao: '', consent: true,
+};
+
+test('inscrição: ID só com números, sem repetidos, e lista só no painel', async (t) => {
+  const { org, client } = await setup(t);
+  const c = client();
+  for (const estudante of ['', '12a45', '12 45', '-123', '1'])
+    assert.equal((await c('POST', 'inscricoes', { ...ALUNO, estudante })).body.campo, 'estudante');
+  assert.equal((await c('POST', 'inscricoes', { ...ALUNO, consent: false })).body.campo, 'consent');
+  const first = await c('POST', 'inscricoes', ALUNO);
+  assert.deepEqual([first.status, first.body], [201, { id: 1 }]);
+  assert.equal((await c('POST', 'inscricoes', ALUNO)).status, 409);
+  assert.equal((await c('GET', 'inscricoes')).status, 404);
+  const { inscricoes } = (await org('GET', 'admin/inscricoes')).body;
+  assert.deepEqual([inscricoes.length, inscricoes[0].estudante, inscricoes[0].equipa], [1, '00123', 'Horizonte']);
+  const csv = (await org('GET', 'admin/inscricoes.csv')).body;
+  assert.match(csv, /"'=1\+1"/);
+  assert.match(csv, /"\+244 900 000 000"/);
+  assert.deepEqual((await org('DELETE', 'admin/inscricoes/1')).body.inscricoes, []);
+});
+
+test('parceiros: o pedido fica no painel e só os publicados aparecem no site', async (t) => {
+  const { org, client } = await setup(t);
+  const c = client();
+  const ask = { organizacao: 'Empresa', nome: 'Responsável', email: 'a@empresa.com', telefone: '', website: 'empresa.com', participacao: '', mensagem: '' };
+  assert.equal((await c('POST', 'parcerias', ask)).status, 201);
+  assert.equal((await c('POST', 'parcerias', { ...ask, website: 'javascript:alert(1)' })).body.campo, 'website');
+  assert.deepEqual((await c('GET', 'parceiros')).body.parceiros, []);
+  assert.equal((await org('GET', 'admin/parceiros')).body.pedidos[0].website, 'https://empresa.com/');
+  const p = { nome: 'Empresa', tipo: 'Apoio', logo: '', url: 'https://empresa.com', publicado: false };
+  const { parceiros: [{ id }] } = (await org('POST', 'admin/parceiros', p)).body;
+  assert.deepEqual((await c('GET', 'parceiros')).body.parceiros, []);
+  await org('PUT', `admin/parceiros/${id}`, { ...p, publicado: true });
+  assert.equal((await c('GET', 'parceiros')).body.parceiros[0].nome, 'Empresa');
+  assert.equal((await org('POST', 'admin/parceiros', { ...p, url: 'javascript:alert(1)' })).status, 400);
+  await org('DELETE', `admin/parceiros/${id}`);
+  assert.deepEqual((await c('GET', 'parceiros')).body.parceiros, []);
 });

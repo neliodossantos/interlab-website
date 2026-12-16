@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, imageUrl, votes } from './api.js';
+import { Confirm, shrink } from './comum.jsx';
 import Dialog from './Dialog.jsx';
+import { Inscricoes, Login, Organizadores, Parceiros } from './Listas.jsx';
 import './votacao.css';
 
 const EMPTY = {
@@ -8,57 +10,19 @@ const EMPTY = {
   membros: Array.from({ length: 4 }, () => ({ nome: '', curso: '' })),
 };
 
+const TABS = [
+  { key: 'votacao', label: 'Projetos e votação' },
+  { key: 'inscricoes', label: 'Inscrições', View: Inscricoes },
+  { key: 'parceiros', label: 'Parceiros', View: Parceiros },
+  { key: 'organizadores', label: 'Organizadores', View: Organizadores },
+];
+
 const STATES = [
   { key: 'breve', label: 'Preparação' },
   { key: 'aberta', label: 'Votação aberta' },
   { key: 'fechada', label: 'Votação fechada' },
   { key: 'divulgada', label: 'Vencedor divulgado' },
 ];
-
-// Reduz fotografias grandes antes do envio, para pouparem dados a quem vota no telemóvel.
-async function shrink(file) {
-  const bitmap = await createImageBitmap(file).catch(() => {
-    throw new Error('Não foi possível ler a imagem. Usa um ficheiro JPG, PNG ou WebP.');
-  });
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve) => canvas.toBlob((blob) => {
-    // O Safari não cria WebP e devolveria um PNG enorme: nesse caso usa JPG.
-    if (blob?.type === 'image/webp') resolve(blob);
-    else canvas.toBlob((jpg) => resolve(jpg ?? file), 'image/jpeg', 0.84);
-  }, 'image/webp', 0.84));
-}
-
-function Login({ onLogin }) {
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const submit = async (event) => {
-    event.preventDefault();
-    try {
-      onLogin(await api('admin/login', { method: 'POST', data: { password } }));
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-  return (
-    <main className="org-login">
-      <form className="register__card" onSubmit={submit}>
-        <img src="/assets/logo-color.svg" alt="InterLab" />
-        <h1>Painel da organização</h1>
-        <div className="field">
-          <label htmlFor="password">Palavra-passe</label>
-          <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password" aria-invalid={Boolean(error)} aria-describedby={error ? 'login-erro' : undefined} autoFocus />
-          {error && <p className="error" id="login-erro" role="alert">{error}</p>}
-        </div>
-        <button className="btn btn--primary form__submit" type="submit">Entrar</button>
-      </form>
-    </main>
-  );
-}
 
 function ProjectForm({ project, locked, onSave, onClose }) {
   const [form, setForm] = useState(project ?? EMPTY);
@@ -163,51 +127,7 @@ function ProjectForm({ project, locked, onSave, onClose }) {
   );
 }
 
-function Confirm({ title, text, action, danger, word, tied, onConfirm, onClose }) {
-  const [typed, setTyped] = useState('');
-  const [chosen, setChosen] = useState(null);
-  const [error, setError] = useState('');
-  const submit = async (event) => {
-    event.preventDefault();
-    try {
-      await onConfirm(chosen);
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-  return (
-    <Dialog title={title} onClose={onClose}>
-      <form onSubmit={submit}>
-        <p>{text}</p>
-        {tied && (
-          <fieldset className="org-set">
-            <legend>Projetos empatados</legend>
-            {tied.map((p) => (
-              <label className={`radio ${chosen === p.id ? 'is-checked' : ''}`} key={p.id}>
-                <input type="radio" name="vencedor" checked={chosen === p.id} onChange={() => setChosen(p.id)} />
-                {p.nome}
-              </label>
-            ))}
-          </fieldset>
-        )}
-        {word && (
-          <div className="field">
-            <label htmlFor="confirmar">Escreve {word} para confirmar</label>
-            <input id="confirmar" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
-          </div>
-        )}
-        {error && <p className="error" role="alert">{error}</p>}
-        <div className="dialog__actions">
-          <button type="submit" className={`btn ${danger ? 'btn--danger' : 'btn--primary'}`}
-            disabled={(word && typed !== word) || (tied && !chosen)}>{action}</button>
-          <button type="button" className="btn btn--outline" onClick={onClose}>Cancelar</button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
-function Panel({ data, setData, onLogout }) {
+function Voting({ data, setData }) {
   const [editing, setEditing] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [quantity, setQuantity] = useState('100');
@@ -260,15 +180,6 @@ function Panel({ data, setData, onLogout }) {
 
   return (
     <>
-      <header className="org-bar">
-        <div className="wrap">
-          <img src="/assets/logo-white.svg" alt="InterLab" />
-          <a href="/projetos" target="_blank" rel="noreferrer">Ver página pública</a>
-          <button type="button" className="link" onClick={onLogout}>Sair</button>
-        </div>
-      </header>
-      <main className="wrap org">
-        <h1>People&apos;s Choice</h1>
         {error && <p className="error" role="alert">{error}</p>}
 
         <section className="org-card">
@@ -347,7 +258,6 @@ function Panel({ data, setData, onLogout }) {
             </form>
           )}
         </section>
-      </main>
       {editing && (
         <ProjectForm
           project={editing.project}
@@ -360,6 +270,42 @@ function Panel({ data, setData, onLogout }) {
         />
       )}
       {confirm && <Confirm {...confirm} onClose={() => setConfirm(null)} />}
+    </>
+  );
+}
+
+function Panel({ data, setData, onLogout }) {
+  const fromHash = () => TABS.find((t) => t.key === window.location.hash.slice(1)) ?? TABS[0];
+  const [tab, setTab] = useState(fromHash);
+  useEffect(() => {
+    const onHash = () => setTab(fromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  // No telemóvel os separadores não cabem todos: mostra sempre o ativo.
+  useEffect(() => {
+    document.querySelector('.org-tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [tab]);
+  return (
+    <>
+      <header className="org-bar">
+        <div className="wrap">
+          <img src="/assets/logo-white.svg" alt="InterLab" />
+          <a href="/projetos" target="_blank" rel="noreferrer">Ver página pública</a>
+          <button type="button" className="link" onClick={onLogout}>Sair</button>
+        </div>
+      </header>
+      <nav className="org-tabs" aria-label="Painel">
+        <div className="wrap">
+          {TABS.map((t) => (
+            <a key={t.key} href={`#${t.key}`} aria-current={t === tab ? 'page' : undefined}>{t.label}</a>
+          ))}
+        </div>
+      </nav>
+      <main className="wrap org">
+        <h1>{tab.label}</h1>
+        {tab.View ? <tab.View /> : <Voting data={data} setData={setData} />}
+      </main>
     </>
   );
 }

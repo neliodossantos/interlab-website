@@ -11,7 +11,7 @@ export async function api(path, { method = 'GET', data, file } = {}) {
   }
   const body = await res.json().catch(() => null);
   if (!res.ok || !body) {
-    throw Object.assign(new Error(body?.erro ?? 'O servidor não respondeu. Tenta de novo.'), { status: res.status });
+    throw Object.assign(new Error(body?.erro ?? 'O servidor não respondeu. Tenta de novo.'), { status: res.status, campo: body?.campo });
   }
   return body;
 }

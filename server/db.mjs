@@ -27,6 +27,46 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS definicoes (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS imagens (nome TEXT PRIMARY KEY, dados BLOB NOT NULL)',
   'CREATE TABLE IF NOT EXISTS limites (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL)',
+  `CREATE TABLE IF NOT EXISTS organizadores (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    hash TEXT NOT NULL
+  )`,
+  'CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, organizador_id INTEGER NOT NULL, expira INTEGER NOT NULL)',
+  // "estudante" é texto para não perder zeros à esquerda; o servidor só aceita algarismos.
+  `CREATE TABLE IF NOT EXISTS inscricoes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    estudante TEXT NOT NULL UNIQUE,
+    nome TEXT NOT NULL,
+    email TEXT NOT NULL,
+    telefone TEXT NOT NULL,
+    faculdade TEXT NOT NULL,
+    curso TEXT NOT NULL,
+    ano TEXT NOT NULL,
+    equipa TEXT NOT NULL,
+    motivacao TEXT NOT NULL,
+    criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS pedidos_parceria (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    organizacao TEXT NOT NULL,
+    nome TEXT NOT NULL,
+    email TEXT NOT NULL,
+    telefone TEXT NOT NULL,
+    website TEXT NOT NULL,
+    participacao TEXT NOT NULL,
+    mensagem TEXT NOT NULL,
+    criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS parceiros (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    logo TEXT NOT NULL,
+    url TEXT NOT NULL,
+    publicado INTEGER NOT NULL DEFAULT 0
+  )`,
 ];
 
 // Ficheiro SQLite no próprio servidor.

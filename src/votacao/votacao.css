@@ -466,9 +466,10 @@
   min-height: 100svh;
   padding: 20px;
   background: var(--cream);
+  color: var(--ink);
 }
 
-.org-login form {
+.org-login > div {
   width: min(100%, 420px);
 }
 
@@ -599,6 +600,104 @@
 .org-result meter {
   width: 100%;
   height: 12px;
+}
+
+/* Inscrições, parceiros e organizadores. */
+.org-tabs {
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.org-tabs .wrap {
+  display: flex;
+  gap: 6px 26px;
+  overflow-x: auto;
+}
+
+.org-tabs a {
+  padding: 16px 0 13px;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.org-tabs a:hover {
+  color: var(--ink);
+}
+
+.org-tabs a[aria-current] {
+  border-bottom-color: var(--action);
+  color: var(--ink);
+}
+
+.org-right {
+  margin-left: auto;
+}
+
+.org-search {
+  max-width: 420px;
+  margin-top: 18px;
+}
+
+.org-list.org-list--people li {
+  grid-template-columns: repeat(2, minmax(0, 1.2fr)) minmax(0, 1.2fr) auto;
+  align-items: start;
+}
+
+.org-list.org-list--partners li {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.org-list--people a {
+  overflow-wrap: anywhere;
+  color: var(--action);
+  font-size: 14.5px;
+  text-decoration: underline;
+}
+
+.org-note {
+  grid-column: 1 / -1;
+  max-width: 75ch;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  font-size: 15px;
+}
+
+.org-card > p {
+  margin-top: 14px;
+}
+
+.org-card--narrow form {
+  max-width: 420px;
+}
+
+.org-logo {
+  display: block;
+  max-width: 200px;
+  height: 56px;
+  margin-bottom: 12px;
+  object-fit: contain;
+}
+
+.org-login .field,
+.org-card--narrow .field,
+.dialog form > .field {
+  margin-top: 16px;
+}
+
+.org-login p {
+  font-size: 15px;
+}
+
+@media (max-width: 800px) {
+  .org-list.org-list--people li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .org-list--people li > div {
+    grid-column: 1 / -1;
+  }
 }
 
 .link {

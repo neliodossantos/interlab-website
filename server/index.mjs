@@ -9,7 +9,7 @@ if (ADMIN_PASSWORD && ADMIN_PASSWORD.length < 10) {
   console.error('ADMIN_PASSWORD tem de ter pelo menos 10 caracteres.');
   process.exit(1);
 }
-if (!ADMIN_PASSWORD) console.warn('Aviso: sem ADMIN_PASSWORD, o painel /organizacao fica desligado.');
+if (!ADMIN_PASSWORD) console.warn('Aviso: sem ADMIN_PASSWORD, não é possível criar a primeira conta nem recuperar o acesso.');
 
 const app = createApp({
   dataDir: DATA_DIR || `${root}data`,

@@ -1,26 +1,18 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { createReadStream, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
+import { createAccounts } from './contas.mjs';
 import { openDb } from './db.mjs';
+import { fail, HttpError } from './erros.mjs';
+import { createRecords } from './registos.mjs';
 
 const MINUTE = 60_000;
-const SESSION_MS = 12 * 60 * MINUTE;
 // Sem caracteres que se confundem em papel (0/O, 1/I/L).
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const IMAGE_NAME = /^[a-f0-9]{24}\.(jpg|png|webp)$/;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2',
-};
-
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-const fail = (status, message) => {
-  throw new HttpError(status, message);
 };
 
 function imageType(buf) {
@@ -90,9 +82,10 @@ export function createApp({
       },
     };
   };
-  const loginFails = limiter('login', 10, 15 * MINUTE);
   const codeFails = limiter('codigo', 100, 10 * MINUTE);
   const ipVotes = limiter('votos', votesPerIpHour, 60 * MINUTE);
+  const accounts = createAccounts({ database: () => db, masterKey: adminPassword, same, limiter });
+  const records = createRecords({ database: () => db, limiter, imageName: IMAGE_NAME });
 
   /* ---------------------------- pedidos ---------------------------- */
 
@@ -112,11 +105,7 @@ export function createApp({
   };
 
   const deviceOf = (req) => signed(cookiesOf(req).il_voto);
-  const isAdmin = (req) => {
-    const [kind, expires, pass] = (signed(cookiesOf(req).il_org) ?? '').split(':');
-    // A sessão depende da palavra-passe: mudá-la termina as sessões abertas.
-    return kind === 'org' && Number(expires) > Date.now() && Boolean(adminPassword) && same(pass, sign(`p:${adminPassword}`));
-  };
+  const startSession = (res, token) => cookie(res, 'il_org', token, accounts.maxAge, 'Strict');
 
   async function body(req, limit) {
     const chunks = [];
@@ -140,9 +129,15 @@ export function createApp({
     return fail(400, 'Pedido inválido.');
   }
 
-  const send = (res, status, data) => {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  const send = (res, status, data, cache = 'no-store') => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cache });
     res.end(JSON.stringify(data));
+  };
+  const sendCsv = (res, name, text) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${name}"`,
+    });
+    res.end(text);
   };
 
   /* ----------------------------- dados ----------------------------- */
@@ -304,32 +299,53 @@ export function createApp({
   /* ------------------------------ rotas ----------------------------- */
 
   async function admin(req, res, route) {
-    if (route === 'POST login') {
-      if (!adminPassword) fail(503, 'O painel está desligado. Define ADMIN_PASSWORD no servidor, com pelo menos 10 caracteres.');
-      const ip = ipOf(req);
-      if (await loginFails.blocked(ip)) fail(429, 'Demasiadas tentativas. Espera 15 minutos.');
-      const { password } = await json(req);
-      if (!same(password ?? '', adminPassword)) {
-        await loginFails.hit(ip);
-        fail(401, 'Palavra-passe incorreta.');
-      }
-      const value = `org:${Date.now() + SESSION_MS}:${sign(`p:${adminPassword}`)}`;
-      cookie(res, 'il_org', `${value}.${sign(value)}`, SESSION_MS / 1000, 'Strict');
+    const enter = async (start) => {
+      startSession(res, await start(await json(req), ipOf(req)));
       return send(res, 200, await adminStatus());
-    }
-    if (!isAdmin(req)) fail(401, 'Inicia sessão para continuar.');
+    };
+    if (route === 'POST login') return enter(accounts.login);
+    if (route === 'POST conta') return enter(accounts.claim);
+    const token = cookiesOf(req).il_org;
+    const me = await accounts.current(token);
+    if (!me) fail(401, 'Inicia sessão para continuar.');
     if (route === 'POST logout') {
+      await accounts.logout(token);
       cookie(res, 'il_org', '', 0, 'Strict');
       return send(res, 200, {});
     }
+
+    const [, action, list, rowId] = /^(GET|POST|PUT|DELETE) (organizadores|inscricoes|parceiros|pedidos)(?:\/(\d+))?$/.exec(route) ?? [];
+    if (list) {
+      const key = rowId && Number(rowId);
+      const on = (verb, needsId) => action === verb && Boolean(key) === needsId;
+      if (list === 'organizadores') {
+        if (on('POST', false)) await accounts.add(await json(req));
+        else if (on('DELETE', true)) await accounts.remove(key, me);
+        else if (!on('GET', false)) fail(404, 'Não encontrado.');
+        return send(res, 200, { eu: me, organizadores: await accounts.list() });
+      }
+      if (list === 'inscricoes') {
+        if (on('DELETE', true)) await records.removeRegistration(key);
+        else if (!on('GET', false)) fail(404, 'Não encontrado.');
+        return send(res, 200, { inscricoes: await records.registrations() });
+      }
+      if (list === 'pedidos' && on('DELETE', true)) await records.removeRequest(key);
+      else if (list === 'parceiros' && on('POST', false)) await records.addPartner(await json(req));
+      else if (list === 'parceiros' && on('PUT', true)) await records.editPartner(key, await json(req));
+      else if (list === 'parceiros' && on('DELETE', true)) await records.removePartner(key);
+      else if (list !== 'parceiros' || !on('GET', false)) fail(404, 'Não encontrado.');
+      return send(res, 200, await records.partners());
+    }
+    if (route === 'POST palavra-passe') {
+      startSession(res, await accounts.changePassword(await json(req), me, ipOf(req)));
+      return send(res, 200, {});
+    }
+    if (route === 'GET inscricoes.csv') return sendCsv(res, 'inscricoes.csv', await records.csv());
     if (route === 'GET estado') return send(res, 200, await adminStatus());
     if (route === 'GET codigos.csv') {
       const rows = await db.all('SELECT codigo, usado FROM codigos ORDER BY rowid');
-      res.writeHead(200, {
-        'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
-        'Content-Disposition': 'attachment; filename="codigos-votacao.csv"',
-      });
-      return res.end(`codigo,usado\n${rows.map((r) => `${r.codigo.slice(0, 4)}-${r.codigo.slice(4)},${r.usado ? 'sim' : 'nao'}`).join('\n')}\n`);
+      return sendCsv(res, 'codigos-votacao.csv',
+        `codigo,usado\n${rows.map((r) => `${r.codigo.slice(0, 4)}-${r.codigo.slice(4)},${r.usado ? 'sim' : 'nao'}`).join('\n')}\n`);
     }
     if (route === 'POST imagens') {
       const data = await body(req, 4 * 1024 * 1024);
@@ -393,7 +409,10 @@ export function createApp({
     if (!configured) {
       // Site publicado sem base de dados: a página mostra "em breve" em vez de um erro.
       if (route === 'GET votacao') return send(res, 200, { estado: 'breve', modo: 'aberto', meuVoto: null, vencedor: null, projetos: [] });
-      fail(503, 'Falta ligar a base de dados da votação. Vê "Alojamento" no README.');
+      if (route === 'GET parceiros') return send(res, 200, { parceiros: [] });
+      if (route === 'POST inscricoes' || route === 'POST parcerias')
+        fail(503, 'Ainda não estamos a receber pedidos pelo site. Fala connosco no Instagram.');
+      fail(503, 'Falta ligar a base de dados do site. Vê "Alojamento" no README.');
     }
     await ready();
     if (path.startsWith('admin/')) return admin(req, res, `${req.method} ${path.slice(6)}`);
@@ -410,6 +429,15 @@ export function createApp({
       if (!p) fail(404, 'Este projeto não existe ou ainda não foi publicado.');
       const { id, publicado, ...visible } = full(p);
       return send(res, 200, visible);
+    }
+    if (route === 'GET parceiros') {
+      // Um minuto na rede do Vercel: a página inicial não vai à base de dados em cada visita.
+      return send(res, 200, { parceiros: await records.publicPartners() }, 'public, max-age=0, s-maxage=60');
+    }
+    if (route === 'POST inscricoes') return send(res, 201, await records.register(await json(req), ipOf(req)));
+    if (route === 'POST parcerias') {
+      await records.requestPartnership(await json(req), ipOf(req));
+      return send(res, 201, {});
     }
     if (route === 'POST votos') return send(res, 201, { meuVoto: await vote(req, await json(req)) });
     return fail(404, 'Não encontrado.');
@@ -472,7 +500,7 @@ export function createApp({
       if (!known) console.error(error);
       if (res.headersSent) return res.destroy();
       const status = error.status ?? (known ? 400 : 500);
-      return send(res, status, { erro: known ? error.message : 'Algo falhou no servidor. Tenta de novo.' });
+      return send(res, status, { erro: known ? error.message : 'Algo falhou no servidor. Tenta de novo.', campo: error.campo });
     }
   };
   handler.close = () => db?.close();

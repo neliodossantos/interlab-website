@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, imageUrl } from './votacao/api.js';
 import HeroVisual from './HeroVisual.jsx';
 import TeamScene from './TeamScene.jsx';
 
@@ -177,11 +178,6 @@ const ROLES = [
   },
 ];
 
-// Parceiros confirmados. Com a lista vazia, esta zona não aparece no site.
-// Exemplo: { name: 'Nome', type: 'Parceiro principal', logo: '/assets/parceiros/nome.svg', url: 'https://…' }
-// O logótipo e o endereço são opcionais; os logótipos ficam sobre fundo branco.
-const PARTNERS = [];
-
 const PARTNER_WAYS = [
   'Apoio financeiro',
   'Equipamentos e recursos',
@@ -210,6 +206,7 @@ const initialPartner = {
 
 const initialForm = {
   nome: '',
+  estudante: '',
   email: '',
   telefone: '',
   faculdade: '',
@@ -749,6 +746,8 @@ function PartnerDialog({ onClose }) {
   const [form, setForm] = useState(initialPartner);
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
 
   useEffect(() => {
     const onKey = (event) => {
@@ -805,7 +804,7 @@ function PartnerDialog({ onClose }) {
     if (message) setErrors((current) => ({ ...current, [name]: message }));
   };
 
-  const onSubmit = (event) => {
+  const onSubmit = async (event) => {
     event.preventDefault();
     const next = validate();
     setErrors(next);
@@ -813,13 +812,20 @@ function PartnerDialog({ onClose }) {
       focusFirstError('.modal');
       return;
     }
-    const record = { ...form, submittedAt: new Date().toISOString() };
+    setBusy(true);
+    setFailure('');
     try {
-      localStorage.setItem('interlab:parceiro', JSON.stringify(record));
-    } catch {
-      /* armazenamento indisponível */
+      await api('parcerias', { method: 'POST', data: form });
+      setSubmitted(form);
+    } catch (error) {
+      if (error.campo in form) {
+        setErrors({ [error.campo]: error.message });
+        focusFirstError('.modal');
+      } else setFailure(error.message);
+      return;
+    } finally {
+      setBusy(false);
     }
-    setSubmitted(record);
   };
 
   return (
@@ -852,10 +858,6 @@ function PartnerDialog({ onClose }) {
             <p>
               Registámos o interesse de <strong>{submitted.organizacao}</strong>. A organização do
               InterLab entra em contacto através de <strong>{submitted.email}</strong>.
-            </p>
-            <p className="success__note">
-              Demonstração: os dados ficam guardados apenas neste navegador. Liga o formulário a um
-              serviço de submissão antes de publicar.
             </p>
             <button type="button" className="btn btn--dark" onClick={onClose}>
               Fechar
@@ -994,8 +996,9 @@ function PartnerDialog({ onClose }) {
               </div>
             </div>
 
-            <button type="submit" className="btn btn--primary form__submit">
-              Enviar pedido de parceria
+            {failure && <p className="error" role="alert">{failure}</p>}
+            <button type="submit" className="btn btn--primary form__submit" disabled={busy}>
+              {busy ? 'A enviar…' : 'Enviar pedido de parceria'}
               <Arrow />
             </button>
             <p className="form__note">* Campos obrigatórios</p>
@@ -1008,7 +1011,13 @@ function PartnerDialog({ onClose }) {
 
 function Partners() {
   const [open, setOpen] = useState(false);
+  const [partners, setPartners] = useState([]);
   const triggerRef = useRef(null);
+
+  // Sem parceiros publicados (ou sem ligação), esta zona não aparece.
+  useEffect(() => {
+    api('parceiros').then((data) => setPartners(data.parceiros), () => {});
+  }, []);
 
   const openDialog = (event) => {
     triggerRef.current = event.currentTarget;
@@ -1070,22 +1079,22 @@ function Partners() {
           </div>
         </div>
 
-        {PARTNERS.length > 0 && (
-          <ul className="logos" data-reveal>
-            {PARTNERS.map((partner) => {
+        {partners.length > 0 && (
+          <ul className="logos">
+            {partners.map((partner) => {
               const brand = partner.logo ? (
-                <img src={partner.logo} alt={partner.name} loading="lazy" />
+                <img src={imageUrl({ ficheiro: partner.logo })} alt={partner.nome} loading="lazy" />
               ) : (
-                <strong>{partner.name}</strong>
+                <strong>{partner.nome}</strong>
               );
               return (
-                <li className="logo-slot" key={partner.name}>
+                <li className="logo-slot" key={partner.id}>
                   {partner.url ? (
-                    <a href={partner.url} target="_blank" rel="noreferrer">{brand}</a>
+                    <a href={partner.url} target="_blank" rel="noopener noreferrer">{brand}</a>
                   ) : (
                     brand
                   )}
-                  <small>{partner.type}</small>
+                  <small>{partner.tipo}</small>
                 </li>
               );
             })}
@@ -1114,9 +1123,13 @@ function Register() {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
 
   const update = (e) => {
-    const { name, value, type, checked } = e.target;
+    const { name, type, checked } = e.target;
+    // O ID só aceita algarismos: o resto é ignorado ao escrever ou colar.
+    const value = name === 'estudante' ? e.target.value.replace(/\D/g, '').slice(0, 12) : e.target.value;
     setForm((f) => ({ ...f, [name]: type === 'checkbox' ? checked : value }));
     setErrors((prev) => {
       if (!prev[name]) return prev;
@@ -1129,6 +1142,7 @@ function Register() {
   const validate = () => {
     const next = {};
     if (form.nome.trim().length < 3) next.nome = 'Escreve o teu nome completo.';
+    if (!/^\d{3,12}$/.test(form.estudante)) next.estudante = 'Escreve o teu ID, só com números (3 a 12 algarismos).';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) next.email = 'Escreve um email válido.';
     if (!/^[+\d][\d\s-]{7,16}$/.test(form.telefone.trim())) next.telefone = 'Escreve um número de telefone válido.';
     if (!form.faculdade.trim()) next.faculdade = 'Indica a tua faculdade.';
@@ -1149,7 +1163,7 @@ function Register() {
     if (message) setErrors((current) => ({ ...current, [name]: message }));
   };
 
-  const onSubmit = (e) => {
+  const onSubmit = async (e) => {
     e.preventDefault();
     const next = validate();
     setErrors(next);
@@ -1157,13 +1171,20 @@ function Register() {
       focusFirstError('#inscricao');
       return;
     }
-    const record = { ...form, submittedAt: new Date().toISOString() };
+    setBusy(true);
+    setFailure('');
     try {
-      localStorage.setItem('interlab:inscricao', JSON.stringify(record));
-    } catch {
-      /* armazenamento indisponível */
+      const { id } = await api('inscricoes', { method: 'POST', data: form });
+      setSubmitted({ ...form, id });
+    } catch (error) {
+      if (error.campo in form) {
+        setErrors({ [error.campo]: error.message });
+        focusFirstError('#inscricao');
+      } else setFailure(error.message);
+      return;
+    } finally {
+      setBusy(false);
     }
-    setSubmitted(record);
     window.setTimeout(() => {
       document.getElementById('inscricao')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 50);
@@ -1226,12 +1247,8 @@ function Register() {
               </p>
               <h3>Bem-vindo ao InterLab, {submitted.nome.split(' ')[0]}.</h3>
               <p>
-                Registámos a tua candidatura{submitted.nomeEquipa ? ` para a equipa ${submitted.nomeEquipa}` : ''}.
+                A tua inscrição é a número <strong>{submitted.id}</strong>{submitted.equipa === 'sim' ? `, na equipa ${submitted.nomeEquipa}` : ''}.
                 Vais receber os próximos passos no email <strong>{submitted.email}</strong>.
-              </p>
-              <p className="success__note">
-                Demonstração: os dados ficam guardados apenas neste navegador. Liga o formulário a um
-                serviço de submissão antes de publicar.
               </p>
               <button type="button" className="btn btn--dark" onClick={reset}>
                 Nova inscrição
@@ -1259,6 +1276,22 @@ function Register() {
                     autoComplete="name"
                   />
                   {errors.nome && <p className="error" id="nome-error">{errors.nome}</p>}
+                </div>
+
+                <div className={`field ${errors.estudante ? 'field--error' : ''}`}>
+                  <label htmlFor="estudante">ID de estudante *</label>
+                  <input
+                    id="estudante"
+                    name="estudante"
+                    value={form.estudante}
+                    onChange={update}
+                    inputMode="numeric"
+                    placeholder="Só números"
+                    aria-invalid={Boolean(errors.estudante)}
+                    aria-describedby={errors.estudante ? 'estudante-error' : undefined}
+                    autoComplete="off"
+                  />
+                  {errors.estudante && <p className="error" id="estudante-error">{errors.estudante}</p>}
                 </div>
 
                 <div className={`field ${errors.email ? 'field--error' : ''}`}>
@@ -1420,8 +1453,9 @@ function Register() {
                 {errors.consent && <p className="error" id="consent-error">{errors.consent}</p>}
               </div>
 
-              <button type="submit" className="btn btn--primary form__submit">
-                Submeter inscrição
+              {failure && <p className="error" role="alert">{failure}</p>}
+              <button type="submit" className="btn btn--primary form__submit" disabled={busy}>
+                {busy ? 'A enviar…' : 'Submeter inscrição'}
                 <Arrow />
               </button>
               <p className="form__note">* Campos obrigatórios</p>
