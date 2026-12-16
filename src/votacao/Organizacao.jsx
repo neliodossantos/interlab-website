@@ -25,7 +25,11 @@ async function shrink(file) {
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob ?? file), 'image/webp', 0.84));
+  return new Promise((resolve) => canvas.toBlob((blob) => {
+    // O Safari não cria WebP e devolveria um PNG enorme: nesse caso usa JPG.
+    if (blob?.type === 'image/webp') resolve(blob);
+    else canvas.toBlob((jpg) => resolve(jpg ?? file), 'image/jpeg', 0.84);
+  }, 'image/webp', 0.84));
 }
 
 function Login({ onLogin }) {

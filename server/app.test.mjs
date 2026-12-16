@@ -1,15 +1,66 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { createApp } from './app.mjs';
+import { openDb } from './db.mjs';
 
 const PASSWORD = 'palavra-de-teste';
 
+// Imita a API HTTP do Turso (/v2/pipeline), com os passos e condições que server/db.mjs usa.
+async function fakeTurso(t) {
+  const db = new DatabaseSync(':memory:');
+  const from = (a) => ({ null: () => null, integer: () => Number(a.value), text: () => a.value, float: () => a.value, blob: () => Buffer.from(a.base64, 'base64') })[a.type]();
+  const to = (v) => {
+    if (v === null) return { type: 'null' };
+    if (typeof v === 'number') return { type: 'integer', value: String(v) };
+    return v instanceof Uint8Array ? { type: 'blob', base64: Buffer.from(v).toString('base64') } : { type: 'text', value: v };
+  };
+  const server = createServer(async (req, res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    assert.equal(req.url, '/v2/pipeline');
+    assert.equal(req.headers.authorization, 'Bearer chave');
+    const { steps } = JSON.parse(text).requests[0].batch;
+    const results = [];
+    const errors = [];
+    const holds = (c) => {
+      if (!c) return true;
+      if (c.type === 'ok') return Boolean(results[c.step]);
+      return c.type === 'not' ? !holds(c.cond) : c.conds.every(holds);
+    };
+    steps.forEach(({ stmt, condition }, i) => {
+      results[i] = null;
+      errors[i] = null;
+      if (!holds(condition)) return;
+      try {
+        const statement = db.prepare(stmt.sql);
+        const args = (stmt.args ?? []).map(from);
+        const cols = statement.columns().map((c) => ({ name: c.name }));
+        const rows = cols.length ? statement.all(...args) : [];
+        const changes = cols.length ? 0 : Number(statement.run(...args).changes);
+        results[i] = { cols, rows: rows.map((r) => cols.map((c) => to(r[c.name]))), affected_row_count: changes };
+      } catch (error) {
+        errors[i] = { message: error.message, code: 'SQLITE_ERROR' };
+      }
+    });
+    const result = { step_results: results, step_errors: errors };
+    res.end(JSON.stringify({ results: [{ type: 'ok', response: { type: 'batch', result } }, { type: 'ok', response: { type: 'close' } }] }));
+  });
+  await new Promise((r) => server.listen(0, r));
+  t.after(() => { server.closeAllConnections(); server.close(); db.close(); });
+  return { dbUrl: `http://localhost:${server.address().port}`, dbToken: 'chave' };
+}
+
+// Cada teste corre duas vezes: com o ficheiro SQLite e com a API do Turso.
+let remote = false;
+const test = (name, fn) => {
+  for (const mode of [false, true]) nodeTest(`${name} [${mode ? 'Turso' : 'SQLite'}]`, (t) => { remote = mode; return fn(t); });
+};
+
 async function setup(t, options = {}) {
-  const app = createApp({ dataDir: mkdtempSync(join(tmpdir(), 'interlab-')), dbPath: ':memory:', adminPassword: PASSWORD, ...options });
+  const app = createApp({ ...(remote ? await fakeTurso(t) : { dbPath: ':memory:' }), adminPassword: PASSWORD, ...options });
   const server = createServer(app);
   await new Promise((r) => server.listen(0, r));
   t.after(() => { server.closeAllConnections(); server.close(); app.close(); });
@@ -134,4 +185,52 @@ test('só aceita imagens verdadeiras', async (t) => {
   const res = await fetch(`${base}/imagens/${body.ficheiro}`);
   assert.equal(res.headers.get('content-type'), 'image/png');
   assert.equal((await fetch(`${base}/imagens/..%2fvotacao.db`)).status, 404);
+});
+
+test('muitos votos ao mesmo tempo: nenhum se perde e nenhum código vale duas vezes', async (t) => {
+  const { org, add, voter } = await setup(t);
+  await add('A'); await add('B'); await org('POST', 'admin/modo', { modo: 'codigo' });
+  await org('POST', 'admin/codigos', { quantidade: 40 });
+  const codes = (await org('GET', 'admin/codigos.csv')).body.trim().split('\n').slice(1).map((l) => l.split(',')[0]);
+  await org('POST', 'admin/estado', { estado: 'aberta' });
+  const voters = await Promise.all([...codes, ...codes].map(voter));
+  const all = await Promise.all(voters.map((v, i) => v('POST', 'votos', { projeto: i % 2 ? 'a' : 'b', codigo: codes[i % 40] })));
+  assert.equal(all.filter((r) => r.status === 201).length, 40);
+  assert.equal(all.filter((r) => r.status === 409).length, 40);
+  const { total, codigos } = (await org('GET', 'admin/estado')).body;
+  assert.deepEqual([total, codigos.usados], [40, 40]);
+});
+
+test('palavra-passe errada muitas vezes bloqueia a entrada', async (t) => {
+  const { client } = await setup(t);
+  const c = client();
+  for (let i = 0; i < 10; i += 1) assert.equal((await c('POST', 'admin/login', { password: 'errada' })).status, 401);
+  assert.equal((await c('POST', 'admin/login', { password: PASSWORD })).status, 429);
+});
+
+nodeTest('sem base de dados ligada, a página pública mostra "em breve"', async (t) => {
+  const app = createApp({ adminPassword: PASSWORD });
+  const server = createServer(app);
+  await new Promise((r) => server.listen(0, r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const url = `http://localhost:${server.address().port}/api`;
+  const res = await fetch(`${url}/votacao`);
+  assert.deepEqual([res.status, (await res.json()).estado], [200, 'breve']);
+  assert.equal((await fetch(`${url}/admin/login`, { method: 'POST' })).status, 503);
+});
+
+nodeTest('uma gravação com erro não deixa nada a meio [Turso]', async (t) => {
+  const { dbUrl: url, dbToken: token } = await fakeTurso(t);
+  const db = await openDb({ url, token });
+  await assert.rejects(db.batch([['INSERT INTO codigos (codigo) VALUES (?)', 'A'], ['INSERT INTO codigos (codigo) VALUES (?)', 'A']]));
+  assert.equal((await db.get('SELECT COUNT(*) n FROM codigos')).n, 0);
+});
+
+nodeTest('o vercel.json encaminha as páginas e a API', async () => {
+  const { rewrites } = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url)));
+  const target = (path) => rewrites.find((r) => new RegExp(`^${r.source}$`).test(path))?.destination;
+  for (const path of ['/projetos', '/projetos/agua-viva', '/organizacao']) assert.equal(target(path), '/index.html');
+  for (const path of ['/api/votacao', '/api/admin/projetos/1', '/imagens/a.webp']) assert.equal(target(path), '/api/index');
+  assert.equal(target('/nada'), undefined);
+  assert.equal(typeof (await import('../api/index.mjs')).default, 'function');
 });

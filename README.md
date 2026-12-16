@@ -26,7 +26,7 @@ npm run build    # versão de produção em dist/
 | `/projetos/<nome>` | Descrição, imagens, equipa e botão de voto |
 | `/organizacao` | Painel protegido: projetos, votação, códigos e divulgação |
 
-Precisa de Node 22.13 ou superior. Não usa pacotes adicionais: a API está em `server/` e os dados ficam em SQLite, na pasta `data/`.
+Precisa de Node 22.13 ou superior. Não usa pacotes adicionais: a API está em `server/`. No computador, os dados ficam em SQLite, na pasta `data/`; no Vercel, numa base de dados Turso.
 
 ### Pôr a funcionar
 
@@ -56,7 +56,17 @@ As contagens só são visíveis no painel até à divulgação.
 
 ### Alojamento
 
-A votação precisa de um servidor Node com disco permanente. Um alojamento só de ficheiros estáticos mostra a página inicial, mas não a votação. Faz cópias de segurança da pasta `data/`.
+#### Vercel
+
+O `vercel.json` liga as páginas e a API (`api/index.mjs`). No Vercel o disco não guarda nada, por isso os dados e as imagens ficam numa base de dados Turso. Enquanto ela não estiver ligada, `/projetos` mostra "em breve" e o painel avisa que falta configurar.
+
+1. No projeto do Vercel, abre **Storage**, cria uma base de dados **Turso** e liga-a ao projeto, só no ambiente Production. Escolhe a região da Irlanda (`eu-west-1`), a mesma da função (`dub1`).
+2. Em **Settings → Environment Variables**, confirma que existem `TURSO_DATABASE_URL` e `TURSO_AUTH_TOKEN`, e acrescenta `ADMIN_PASSWORD` (mínimo 10 caracteres).
+3. Faz **Redeploy**. As tabelas são criadas sozinhas no primeiro pedido.
+
+#### Servidor próprio
+
+Também corre num servidor Node com disco permanente, com `npm run build` e `npm start`. Faz cópias de segurança da pasta `data/`.
 
 ## Conteúdo
 
@@ -66,5 +76,6 @@ Os textos, calendário, prémios e critérios vêm da apresentação da marca e 
 
 - A tipografia Azo Sans não está disponível como webfont pública; o site usa Sora + Inter, com o mesmo caráter geométrico. Os ficheiros estão em `public/fonts/`, sem depender do Google Fonts.
 - O formulário valida os campos no navegador e guarda os dados em `localStorage`. Não envia nada para um servidor: liga `onSubmit` em `Register` a um serviço de submissão antes de publicar.
-- Os nomes de jurados, mentores, formadores e parceiros não constam do material fornecido, por isso aparecem como "a anunciar".
+- Os nomes de jurados, mentores e formadores não constam do material fornecido, por isso aparecem como "a anunciar".
+- Os logótipos dos parceiros só aparecem quando houver pelo menos um na lista `PARTNERS`, em `src/App.jsx`.
 # inter-lab-website

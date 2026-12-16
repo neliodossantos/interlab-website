@@ -1,6 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { createReadStream, mkdirSync, statSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { createReadStream, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { openDb } from './db.mjs';
 
@@ -35,62 +34,65 @@ const slugify = (text) =>
   text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'projeto';
 
-// Limite simples em memória, por janela de tempo.
-function limiter(max, windowMs) {
-  const hits = new Map();
-  const current = (key) => {
-    const now = Date.now();
-    if (hits.size > 5000) for (const [k, v] of hits) if (v.until < now) hits.delete(k);
-    const entry = hits.get(key);
-    return entry && entry.until > now ? entry : null;
-  };
-  return {
-    blocked: (key) => (current(key)?.n ?? 0) >= max,
-    hit(key) {
-      const entry = current(key);
-      if (entry) entry.n += 1;
-      else hits.set(key, { n: 1, until: Date.now() + windowMs });
-    },
-  };
-}
-
 export function createApp({
-  dataDir,
-  dbPath = join(dataDir, 'votacao.db'),
+  dataDir = null,
+  dbPath = dataDir && join(dataDir, 'votacao.db'),
+  dbUrl = '',
+  dbToken = '',
   adminPassword = '',
   distDir = null,
   trustProxy = false,
   secure = false,
   votesPerIpHour = 300,
 }) {
-  const db = openDb(dbPath);
-  const uploads = resolve(dataDir, 'imagens');
-  mkdirSync(uploads, { recursive: true });
+  const configured = Boolean(dbUrl || dbPath);
   const dist = distDir && resolve(distDir);
 
-  const get = (key) => db.prepare('SELECT valor FROM definicoes WHERE chave = ?').get(key).valor;
-  const set = (key, value) => db.prepare('UPDATE definicoes SET valor = ? WHERE chave = ?').run(String(value), key);
-  const secret = get('segredo');
+  // A base de dados abre no primeiro pedido. Se falhar, o pedido seguinte tenta de novo.
+  let db;
+  let secret;
+  let opening = null;
+  const ready = () => {
+    opening ??= (async () => {
+      const opened = await openDb({ path: dbPath, url: dbUrl, token: dbToken });
+      secret = (await opened.get("SELECT valor FROM definicoes WHERE chave = 'segredo'")).valor;
+      db = opened;
+    })().catch((error) => {
+      opening = null;
+      throw error;
+    });
+    return opening;
+  };
+
+  const settings = async () =>
+    Object.fromEntries((await db.all("SELECT chave, valor FROM definicoes WHERE chave <> 'segredo'")).map((d) => [d.chave, d.valor]));
+  const setIf = (key, value, from) => [
+    "UPDATE definicoes SET valor = ? WHERE chave = ? AND EXISTS (SELECT 1 FROM definicoes WHERE chave = 'estado' AND valor = ?)",
+    String(value), key, from,
+  ];
   const sign = (text) => createHmac('sha256', secret).update(text).digest('hex');
   const same = (a, b) => {
     const [x, y] = [a, b].map((v) => createHash('sha256').update(String(v)).digest());
     return timingSafeEqual(x, y);
   };
-  const transaction = (fn) => {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = fn();
-      db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
+  // Limites por janela de tempo, na base de dados: no Vercel há várias cópias do servidor.
+  const limiter = (name, max, windowMs) => {
+    const id = (key) => `${name}:${sign(`l:${key}`)}`;
+    return {
+      blocked: async (key) =>
+        Boolean(await db.get('SELECT 1 FROM limites WHERE chave = ? AND ate > ? AND n >= ?', id(key), Date.now(), max)),
+      hit: (key) => {
+        const now = Date.now();
+        return db.batch([
+          ['DELETE FROM limites WHERE ate <= ?', now],
+          ['INSERT INTO limites (chave, n, ate) VALUES (?, 1, ?) ON CONFLICT (chave) DO UPDATE SET n = n + 1', id(key), now + windowMs],
+        ]);
+      },
+    };
   };
-
-  const loginFails = limiter(10, 15 * MINUTE);
-  const codeFails = limiter(100, 10 * MINUTE);
-  const ipVotes = limiter(votesPerIpHour, 60 * MINUTE);
+  const loginFails = limiter('login', 10, 15 * MINUTE);
+  const codeFails = limiter('codigo', 100, 10 * MINUTE);
+  const ipVotes = limiter('votos', votesPerIpHour, 60 * MINUTE);
 
   /* ---------------------------- pedidos ---------------------------- */
 
@@ -121,7 +123,7 @@ export function createApp({
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > limit) fail(413, 'O ficheiro é demasiado grande. O máximo é 6 MB.');
+      if (size > limit) fail(413, 'O ficheiro é demasiado grande. O máximo é 4 MB.');
       chunks.push(chunk);
     }
     return Buffer.concat(chunks);
@@ -150,33 +152,48 @@ export function createApp({
     membros: JSON.parse(p.membros), imagens: JSON.parse(p.imagens), publicado: Boolean(p.publicado),
   });
   const card = (p) => ({ slug: p.slug, nome: p.nome, equipa: p.equipa, resumo: p.resumo, capa: JSON.parse(p.imagens)[0] ?? null });
-  const totalVotes = () => db.prepare('SELECT COUNT(*) n FROM votos').get().n;
+  const totalVotes = async () => (await db.get('SELECT COUNT(*) n FROM votos')).n;
 
-  function winner() {
-    if (get('estado') !== 'divulgada') return null;
-    const p = db.prepare('SELECT p.*, (SELECT COUNT(*) FROM votos v WHERE v.projeto_id = p.id) votos FROM projetos p WHERE id = ?')
-      .get(Number(get('vencedor')));
-    return { ...card(p), votos: p.votos, total: totalVotes() };
+  async function winner({ estado, vencedor }) {
+    if (estado !== 'divulgada') return null;
+    const [p, total] = await Promise.all([
+      db.get('SELECT p.*, (SELECT COUNT(*) FROM votos v WHERE v.projeto_id = p.id) votos FROM projetos p WHERE id = ?', Number(vencedor)),
+      totalVotes(),
+    ]);
+    return { ...card(p), votos: p.votos, total };
   }
 
   // Estado visto por quem vota. Nunca inclui contagens antes da divulgação.
-  function publicStatus(req) {
+  async function publicStatus(req) {
     const device = deviceOf(req);
-    const mine = device && db.prepare(
-      'SELECT p.slug, p.nome FROM votos v JOIN projetos p ON p.id = v.projeto_id WHERE v.dispositivo = ? ORDER BY v.id DESC LIMIT 1')
-      .get(sign(`d:${device}`));
-    return { estado: get('estado'), modo: get('modo'), meuVoto: mine ? { ...mine } : null, vencedor: winner() };
+    const [now, mine, projects] = await Promise.all([
+      settings(),
+      device && db.get(
+        'SELECT p.slug, p.nome FROM votos v JOIN projetos p ON p.id = v.projeto_id WHERE v.dispositivo = ? ORDER BY v.id DESC LIMIT 1',
+        sign(`d:${device}`)),
+      db.all('SELECT * FROM projetos WHERE publicado = 1 ORDER BY nome'),
+    ]);
+    return {
+      estado: now.estado, modo: now.modo, meuVoto: mine ? { ...mine } : null,
+      vencedor: await winner(now), projetos: projects.map(card),
+    };
   }
 
-  function adminStatus() {
+  async function adminStatus() {
+    const [now, total, codes, projects] = await Promise.all([
+      settings(),
+      totalVotes(),
+      db.get('SELECT COUNT(*) total, COALESCE(SUM(usado), 0) usados FROM codigos'),
+      db.all(`SELECT p.*, COUNT(v.id) votos FROM projetos p LEFT JOIN votos v ON v.projeto_id = p.id
+        GROUP BY p.id ORDER BY votos DESC, p.nome`),
+    ]);
     return {
-      estado: get('estado'),
-      modo: get('modo'),
-      vencedor: Number(get('vencedor')) || null,
-      total: totalVotes(),
-      codigos: { ...db.prepare('SELECT COUNT(*) total, COALESCE(SUM(usado), 0) usados FROM codigos').get() },
-      projetos: db.prepare(`SELECT p.*, COUNT(v.id) votos FROM projetos p LEFT JOIN votos v ON v.projeto_id = p.id
-        GROUP BY p.id ORDER BY votos DESC, p.nome`).all().map((p) => ({ ...full(p), votos: p.votos })),
+      estado: now.estado,
+      modo: now.modo,
+      vencedor: Number(now.vencedor) || null,
+      total,
+      codigos: { ...codes },
+      projetos: projects.map((p) => ({ ...full(p), votos: p.votos })),
     };
   }
 
@@ -205,18 +222,19 @@ export function createApp({
     };
   }
 
-  function uniqueSlug(nome) {
+  async function uniqueSlug(nome) {
     const base = slugify(nome);
     for (let i = 1; ; i += 1) {
       const slug = i === 1 ? base : `${base}-${i}`;
-      if (!db.prepare('SELECT 1 FROM projetos WHERE slug = ?').get(slug)) return slug;
+      if (!(await db.get('SELECT 1 FROM projetos WHERE slug = ?', slug))) return slug;
     }
   }
 
   /* ------------------------------ votar ----------------------------- */
 
-  function vote(req, data) {
-    if (get('estado') !== 'aberta') fail(409, 'A votação não está aberta.');
+  async function vote(req, data) {
+    const { estado, modo } = await settings();
+    if (estado !== 'aberta') fail(409, 'A votação não está aberta.');
     const device = deviceOf(req);
     if (!device) fail(400, 'Não foi possível identificar o teu dispositivo. Ativa os cookies e recarrega a página.');
     const ip = ipOf(req);
@@ -224,84 +242,89 @@ export function createApp({
 
     let voter = `d:${deviceHash}`;
     let code = null;
-    if (get('modo') === 'codigo') {
-      if (codeFails.blocked(ip)) fail(429, 'Demasiadas tentativas. Espera alguns minutos e tenta de novo.');
+    if (modo === 'codigo') {
+      if (await codeFails.blocked(ip)) fail(429, 'Demasiadas tentativas. Espera alguns minutos e tenta de novo.');
       code = String(data.codigo ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!code) fail(400, 'Escreve o teu código de votação.');
       voter = `c:${sign(`c:${code}`)}`;
-    } else if (ipVotes.blocked(ip)) {
+    } else if (await ipVotes.blocked(ip)) {
       fail(429, 'Há demasiados votos a partir desta rede. Tenta de novo mais tarde.');
     }
 
-    const result = transaction(() => {
-      // O estado é relido aqui para que nenhum voto entre depois do fecho.
-      if (get('estado') !== 'aberta') fail(409, 'A votação não está aberta.');
-      const project = db.prepare('SELECT id, slug, nome FROM projetos WHERE slug = ? AND publicado = 1').get(String(data.projeto ?? ''));
-      if (!project) fail(404, 'Este projeto não está a votação.');
-      if (code) {
-        const row = db.prepare('SELECT usado FROM codigos WHERE codigo = ?').get(code);
-        if (!row) {
-          codeFails.hit(ip);
-          fail(400, 'Este código não existe. Confirma os caracteres e tenta de novo.');
-        }
-        if (row.usado) fail(409, 'Este código já foi usado.');
-        db.prepare('UPDATE codigos SET usado = 1 WHERE codigo = ?').run(code);
+    const project = await db.get('SELECT id, slug, nome FROM projetos WHERE slug = ? AND publicado = 1', String(data.projeto ?? ''));
+    if (!project) fail(404, 'Este projeto não está a votação.');
+    if (code) {
+      const row = await db.get('SELECT usado FROM codigos WHERE codigo = ?', code);
+      if (!row) {
+        await codeFails.hit(ip);
+        fail(400, 'Este código não existe. Confirma os caracteres e tenta de novo.');
       }
-      const done = db.prepare('INSERT OR IGNORE INTO votos (projeto_id, eleitor, dispositivo) VALUES (?, ?, ?)')
-        .run(project.id, voter, deviceHash);
-      if (!done.changes) fail(409, 'Já votaste a partir deste dispositivo.');
-      return { slug: project.slug, nome: project.nome };
-    });
-    ipVotes.hit(ip);
-    return result;
+      if (row.usado) fail(409, 'Este código já foi usado.');
+    }
+
+    // O estado é confirmado na própria gravação, para que nenhum voto entre depois do fecho.
+    const statements = [[
+      `INSERT OR IGNORE INTO votos (projeto_id, eleitor, dispositivo)
+        SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM definicoes WHERE chave = 'estado' AND valor = 'aberta')`,
+      project.id, voter, deviceHash,
+    ]];
+    if (code) statements.push(['UPDATE codigos SET usado = 1 WHERE codigo = ? AND EXISTS (SELECT 1 FROM votos WHERE eleitor = ?)', code, voter]);
+    const [added] = await db.batch(statements);
+    if (!added) {
+      if ((await settings()).estado !== 'aberta') fail(409, 'A votação não está aberta.');
+      fail(409, code ? 'Este código já foi usado.' : 'Já votaste a partir deste dispositivo.');
+    }
+    if (!code) await ipVotes.hit(ip);
+    return { slug: project.slug, nome: project.nome };
   }
 
-  function changeState(data) {
-    const from = get('estado');
+  async function changeState(data) {
+    const { estado: from, modo } = await settings();
+    const changes = [];
     if (data.estado === 'aberta' && (from === 'breve' || from === 'fechada')) {
-      if (db.prepare('SELECT COUNT(*) n FROM projetos WHERE publicado = 1').get().n < 2)
+      if ((await db.get('SELECT COUNT(*) n FROM projetos WHERE publicado = 1')).n < 2)
         fail(409, 'Publica pelo menos dois projetos antes de abrir a votação.');
-      if (get('modo') === 'codigo' && !db.prepare('SELECT 1 FROM codigos WHERE usado = 0').get())
+      if (modo === 'codigo' && !(await db.get('SELECT 1 FROM codigos WHERE usado = 0')))
         fail(409, 'Gera os códigos de votação antes de abrir.');
-      set('estado', 'aberta');
     } else if (data.estado === 'fechada' && (from === 'aberta' || from === 'divulgada')) {
-      set('estado', 'fechada');
-      set('vencedor', '');
+      changes.push(setIf('vencedor', '', from));
     } else if (data.estado === 'divulgada' && from === 'fechada') {
-      const ranking = db.prepare('SELECT projeto_id id, COUNT(*) votos FROM votos GROUP BY projeto_id ORDER BY votos DESC').all();
+      const ranking = await db.all('SELECT projeto_id id, COUNT(*) votos FROM votos GROUP BY projeto_id ORDER BY votos DESC');
       if (!ranking.length) fail(409, 'Ainda não há votos.');
       const tied = ranking.filter((r) => r.votos === ranking[0].votos).map((r) => r.id);
       const chosen = tied.length === 1 ? tied[0] : Number(data.vencedor);
       if (!tied.includes(chosen)) fail(409, 'Há um empate. Escolhe um dos projetos empatados.');
-      set('vencedor', chosen);
-      set('estado', 'divulgada');
+      changes.push(setIf('vencedor', chosen, from));
     } else fail(409, 'Esta mudança de estado não é possível.');
+    // Só grava se o estado ainda for o que foi lido acima.
+    const done = await db.batch([...changes, setIf('estado', data.estado, from)]);
+    if (!done.at(-1)) fail(409, 'O estado mudou entretanto. Recarrega o painel.');
   }
 
   /* ------------------------------ rotas ----------------------------- */
 
   async function admin(req, res, route) {
     if (route === 'POST login') {
-      if (!adminPassword) fail(503, 'O painel está desligado. Define ADMIN_PASSWORD no servidor.');
+      if (!adminPassword) fail(503, 'O painel está desligado. Define ADMIN_PASSWORD no servidor, com pelo menos 10 caracteres.');
       const ip = ipOf(req);
-      if (loginFails.blocked(ip)) fail(429, 'Demasiadas tentativas. Espera 15 minutos.');
+      if (await loginFails.blocked(ip)) fail(429, 'Demasiadas tentativas. Espera 15 minutos.');
       const { password } = await json(req);
       if (!same(password ?? '', adminPassword)) {
-        loginFails.hit(ip);
+        await loginFails.hit(ip);
         fail(401, 'Palavra-passe incorreta.');
       }
       const value = `org:${Date.now() + SESSION_MS}:${sign(`p:${adminPassword}`)}`;
       cookie(res, 'il_org', `${value}.${sign(value)}`, SESSION_MS / 1000, 'Strict');
-      return send(res, 200, adminStatus());
+      return send(res, 200, await adminStatus());
     }
     if (!isAdmin(req)) fail(401, 'Inicia sessão para continuar.');
     if (route === 'POST logout') {
       cookie(res, 'il_org', '', 0, 'Strict');
       return send(res, 200, {});
     }
-    if (route === 'GET estado') return send(res, 200, adminStatus());
+    if (route === 'GET estado') return send(res, 200, await adminStatus());
     if (route === 'GET codigos.csv') {
-      const rows = db.prepare('SELECT codigo, usado FROM codigos ORDER BY rowid').all();
+      const rows = await db.all('SELECT codigo, usado FROM codigos ORDER BY rowid');
       res.writeHead(200, {
         'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
         'Content-Disposition': 'attachment; filename="codigos-votacao.csv"',
@@ -309,84 +332,86 @@ export function createApp({
       return res.end(`codigo,usado\n${rows.map((r) => `${r.codigo.slice(0, 4)}-${r.codigo.slice(4)},${r.usado ? 'sim' : 'nao'}`).join('\n')}\n`);
     }
     if (route === 'POST imagens') {
-      const data = await body(req, 6 * 1024 * 1024);
+      const data = await body(req, 4 * 1024 * 1024);
       const type = imageType(data);
       if (!type) fail(415, 'Usa uma imagem JPG, PNG ou WebP.');
       const ficheiro = `${randomBytes(12).toString('hex')}.${type}`;
-      await writeFile(join(uploads, ficheiro), data);
+      await db.run('INSERT INTO imagens (nome, dados) VALUES (?, ?)', ficheiro, data);
       return send(res, 201, { ficheiro });
     }
 
     const [, method, id] = /^(PUT|DELETE) projetos\/(\d+)$/.exec(route) ?? [];
-    const locked = () => get('estado') !== 'breve';
+    const locked = async () => (await settings()).estado !== 'breve';
     if (route === 'POST projetos') {
       const p = parseProject(await json(req));
-      if (p.publicado && locked()) fail(409, 'A votação já começou. Guarda este projeto como rascunho.');
-      db.prepare(`INSERT INTO projetos (slug, nome, equipa, resumo, descricao, membros, imagens, publicado)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(uniqueSlug(p.nome), ...Object.values(p));
+      if (p.publicado && await locked()) fail(409, 'A votação já começou. Guarda este projeto como rascunho.');
+      await db.run(`INSERT INTO projetos (slug, nome, equipa, resumo, descricao, membros, imagens, publicado)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, await uniqueSlug(p.nome), ...Object.values(p));
     } else if (method) {
-      const old = db.prepare('SELECT * FROM projetos WHERE id = ?').get(Number(id));
+      const old = await db.get('SELECT * FROM projetos WHERE id = ?', Number(id));
       if (!old) fail(404, 'O projeto já não existe.');
       if (method === 'DELETE') {
-        if (locked() && old.publicado) fail(409, 'Não podes apagar um projeto que está a votação.');
-        db.prepare('DELETE FROM projetos WHERE id = ?').run(old.id);
+        if (await locked() && old.publicado) fail(409, 'Não podes apagar um projeto que está a votação.');
+        await db.run('DELETE FROM projetos WHERE id = ?', old.id);
       } else {
         const p = parseProject(await json(req));
-        if (locked() && p.publicado !== old.publicado) fail(409, 'A lista de projetos a votação não muda depois de a votação começar.');
-        db.prepare(`UPDATE projetos SET nome = ?, equipa = ?, resumo = ?, descricao = ?, membros = ?, imagens = ?, publicado = ?
-          WHERE id = ?`).run(...Object.values(p), old.id);
+        if (await locked() && p.publicado !== old.publicado) fail(409, 'A lista de projetos a votação não muda depois de a votação começar.');
+        await db.run(`UPDATE projetos SET nome = ?, equipa = ?, resumo = ?, descricao = ?, membros = ?, imagens = ?, publicado = ?
+          WHERE id = ?`, ...Object.values(p), old.id);
       }
     } else if (route === 'POST estado') {
-      const data = await json(req);
-      transaction(() => changeState(data));
+      await changeState(await json(req));
     } else if (route === 'POST modo') {
       const { modo } = await json(req);
       if (!['aberto', 'codigo'].includes(modo)) fail(400, 'Modo inválido.');
-      if (locked()) fail(409, 'O modo só pode mudar antes de a votação começar.');
-      set('modo', modo);
+      if (await locked()) fail(409, 'O modo só pode mudar antes de a votação começar.');
+      await db.batch([setIf('modo', modo, 'breve')]);
     } else if (route === 'POST codigos') {
       const n = Number((await json(req)).quantidade);
       if (!Number.isInteger(n) || n < 1 || n > 2000) fail(400, 'Indica um número entre 1 e 2000.');
-      const insert = db.prepare('INSERT OR IGNORE INTO codigos (codigo) VALUES (?)');
-      transaction(() => {
-        for (let made = 0; made < n;) {
-          made += Number(insert.run(Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')).changes);
-        }
-      });
+      const code = () => Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+      for (let made = 0; made < n;) {
+        made += await db.run('INSERT OR IGNORE INTO codigos (codigo) SELECT value FROM json_each(?)',
+          JSON.stringify(Array.from({ length: n - made }, code)));
+      }
     } else if (route === 'POST recomecar') {
       if ((await json(req)).confirmar !== 'APAGAR') fail(400, 'Escreve APAGAR para confirmar.');
-      transaction(() => {
-        db.exec('DELETE FROM votos; UPDATE codigos SET usado = 0');
-        set('estado', 'breve');
-        set('vencedor', '');
-      });
+      await db.batch([
+        ['DELETE FROM votos'],
+        ['UPDATE codigos SET usado = 0'],
+        ["UPDATE definicoes SET valor = 'breve' WHERE chave = 'estado'"],
+        ["UPDATE definicoes SET valor = '' WHERE chave = 'vencedor'"],
+      ]);
     } else fail(404, 'Não encontrado.');
-    return send(res, 200, adminStatus());
+    return send(res, 200, await adminStatus());
   }
 
   async function api(req, res, path) {
     const route = `${req.method} ${path}`;
     if (req.method !== 'GET' && req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)
       fail(403, 'Pedido recusado.');
+    if (!configured) {
+      // Site publicado sem base de dados: a página mostra "em breve" em vez de um erro.
+      if (route === 'GET votacao') return send(res, 200, { estado: 'breve', modo: 'aberto', meuVoto: null, vencedor: null, projetos: [] });
+      fail(503, 'Falta ligar a base de dados da votação. Vê "Alojamento" no README.');
+    }
+    await ready();
     if (path.startsWith('admin/')) return admin(req, res, `${req.method} ${path.slice(6)}`);
     if (route === 'GET votacao') {
       if (!deviceOf(req)) {
         const id = randomBytes(16).toString('hex');
         cookie(res, 'il_voto', `${id}.${sign(id)}`, 60 * 60 * 24 * 60, 'Lax');
       }
-      return send(res, 200, {
-        ...publicStatus(req),
-        projetos: db.prepare('SELECT * FROM projetos WHERE publicado = 1 ORDER BY nome').all().map(card),
-      });
+      return send(res, 200, await publicStatus(req));
     }
     const slug = /^GET projetos\/([a-z0-9-]+)$/.exec(route)?.[1];
     if (slug) {
-      const p = db.prepare('SELECT * FROM projetos WHERE slug = ? AND publicado = 1').get(slug);
+      const p = await db.get('SELECT * FROM projetos WHERE slug = ? AND publicado = 1', slug);
       if (!p) fail(404, 'Este projeto não existe ou ainda não foi publicado.');
       const { id, publicado, ...visible } = full(p);
       return send(res, 200, visible);
     }
-    if (route === 'POST votos') return send(res, 201, { meuVoto: vote(req, await json(req)) });
+    if (route === 'POST votos') return send(res, 201, { meuVoto: await vote(req, await json(req)) });
     return fail(404, 'Não encontrado.');
   }
 
@@ -421,7 +446,18 @@ export function createApp({
       if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'Método não permitido.');
       if (isImage) {
         const name = path.slice(9);
-        if (IMAGE_NAME.test(name) && file(req, res, join(uploads, name), 'public, max-age=31536000, immutable')) return undefined;
+        if (configured && IMAGE_NAME.test(name)) {
+          await ready();
+          const image = await db.get('SELECT dados FROM imagens WHERE nome = ?', name);
+          if (image) {
+            // "s-maxage" guarda a imagem na rede do Vercel, sem voltar à base de dados.
+            res.writeHead(200, {
+              'Content-Type': TYPES[extname(name)], 'Content-Length': image.dados.length,
+              'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
+            });
+            return res.end(req.method === 'HEAD' ? undefined : image.dados);
+          }
+        }
         return fail(404, 'Não encontrado.');
       }
       const target = resolve(dist, `.${path}`);
@@ -439,6 +475,6 @@ export function createApp({
       return send(res, status, { erro: known ? error.message : 'Algo falhou no servidor. Tenta de novo.' });
     }
   };
-  handler.close = () => db.close();
+  handler.close = () => db?.close();
   return handler;
 }
