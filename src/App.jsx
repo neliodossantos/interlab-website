@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import HeroVisual from './HeroVisual.jsx';
+import TeamScene from './TeamScene.jsx';
 
 /* ------------------------------------------------------------------ */
 /*  Ícones                                                            */
 /* ------------------------------------------------------------------ */
 
-const Arrow = ({ size = 18 }) => (
+export const Arrow = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
-const Check = ({ size = 18 }) => (
+export const Check = ({ size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path d="m5 12.5 4.5 4.5L19 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
@@ -22,13 +24,13 @@ const MenuIcon = () => (
   </svg>
 );
 
-const CloseIcon = () => (
+export const CloseIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
 );
 
-const Trophy = () => (
+export const Trophy = () => (
   <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path d="M7 4h10v4a5 5 0 0 1-10 0V4Z" stroke="currentColor" strokeWidth="1.5" />
     <path d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3M12 13v4M8 20h8M9 17h6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -49,17 +51,27 @@ const UsersIcon = () => (
   </svg>
 );
 
-const Instagram = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+const Instagram = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <rect x="3.5" y="3.5" width="17" height="17" rx="5" stroke="currentColor" strokeWidth="1.6" />
     <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.6" />
     <circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" />
   </svg>
 );
 
+const WhatsApp = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M3.8 20.2l1.2-4.1a8.4 8.4 0 1 1 3.1 3l-4.3 1.1Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    <path d="M9 8.2c-.9 1-.5 2.700.9 4.300 1.500 1.700 3.300 2.500 4.600 1.900.7-.3.9-1 .8-1.400l-1.700-.9-.9.8c-1-.4-1.800-1.200-2.300-2.200l.8-.9-.8-1.800c-.5-.1-1 0-1.400.2Z" fill="currentColor" />
+  </svg>
+);
+
 /* ------------------------------------------------------------------ */
 /*  Conteúdo                                                          */
 /* ------------------------------------------------------------------ */
+
+const INSTAGRAM_URL = 'https://www.instagram.com/coordenacao_feucan?cnvx=dDB1cXpuZDBsY2pq';
+const WHATSAPP_URL = 'https://whatsapp.com/channel/0029Vb8yA60LY6cxnqD4m82M';
 
 const NAV_LINKS = [
   { id: 'sobre', label: 'O InterLab' },
@@ -72,9 +84,10 @@ const NAV_LINKS = [
 
 const PHASES = [
   {
-    n: '01',
-    tag: 'Formação',
-    dates: '11 — 15 de Janeiro',
+    key: 'preparar',
+    from: 11,
+    to: 15,
+    dates: '11 a 15 de Janeiro',
     days: '5 dias',
     title: 'Preparar',
     text: 'Cinco sessões de preparação para dar às equipas o método e as ferramentas certas.',
@@ -87,17 +100,19 @@ const PHASES = [
     ],
   },
   {
-    n: '02',
-    tag: 'Desenvolvimento',
-    dates: '18 — 21 de Janeiro',
+    key: 'construir',
+    from: 18,
+    to: 21,
+    dates: '18 a 21 de Janeiro',
     days: '4 dias',
     title: 'Construir',
     text: 'As equipas investigam, testam e desenvolvem a solução, com acompanhamento de mentores.',
     items: ['Trabalho autónomo em equipa', 'Sessões de mentoria', 'Testes com utilizadores', 'Preparação da entrega'],
   },
   {
-    n: '03',
-    tag: 'Final',
+    key: 'apresentar',
+    from: 22,
+    to: 22,
     dates: '22 de Janeiro',
     days: '1 dia',
     title: 'Apresentar',
@@ -106,24 +121,25 @@ const PHASES = [
   },
 ];
 
+const EVENT_DAYS = Array.from({ length: 12 }, (_, i) => {
+  const day = 11 + i;
+  return { day, phase: PHASES.find((p) => day >= p.from && day <= p.to)?.key };
+});
+
 const REQUIREMENTS = [
   {
-    n: '01',
     title: 'Equipas de 4 estudantes',
     text: 'Cada equipa tem quatro elementos. Forma a tua ou inscreve-te sozinho e junta-te a outros participantes.',
   },
   {
-    n: '02',
     title: 'Duas faculdades, no mínimo',
     text: 'As equipas devem juntar pelo menos duas faculdades diferentes, para evitar perfis todos iguais.',
   },
   {
-    n: '03',
     title: 'Não precisas de programar',
     text: 'Soluções podem ser produtos digitais, serviços, processos, protótipos ou modelos de negócio.',
   },
   {
-    n: '04',
     title: 'Um problema real',
     text: 'O ponto de partida é sempre um problema concreto. Primeiro compreender, depois construir.',
   },
@@ -143,19 +159,19 @@ const CRITERIA = [
 const ROLES = [
   {
     key: 'formadores',
-    kicker: 'Formação',
+    when: '11 a 15 de Janeiro',
     title: 'Formadores',
     text: 'Partilham conhecimento nas sessões de preparação: problema, ideação, produto, prototipagem e pitch.',
   },
   {
     key: 'mentores',
-    kicker: 'Acompanhamento',
+    when: '18 a 21 de Janeiro',
     title: 'Mentores',
     text: 'Acompanham as equipas durante o desenvolvimento, com perguntas certas e experiência de mercado.',
   },
   {
     key: 'juri',
-    kicker: 'Avaliação',
+    when: '22 de Janeiro',
     title: 'Júri',
     text: 'Académicos, profissionais e representantes de parceiros avaliam os projetos na apresentação final.',
   },
@@ -204,10 +220,16 @@ const initialForm = {
 /*  Componentes                                                       */
 /* ------------------------------------------------------------------ */
 
-function Navbar() {
+// Espera que o React marque os campos inválidos antes de mover o foco.
+const focusFirstError = (scope) =>
+  window.setTimeout(() => document.querySelector(`${scope} [aria-invalid="true"]`)?.focus(), 0);
+
+// "home" é falso nas páginas da votação: as âncoras passam a apontar para a página inicial.
+export function Navbar({ home = true }) {
+  const base = home ? '' : '/';
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [active, setActive] = useState('sobre');
+  const [active, setActive] = useState('top');
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -217,7 +239,7 @@ function Navbar() {
   }, []);
 
   useEffect(() => {
-    const ids = [...NAV_LINKS.map((l) => l.id), 'inscricao'];
+    const ids = ['top', ...NAV_LINKS.map((l) => l.id), 'inscricao'];
     const sections = ids.map((id) => document.getElementById(id)).filter(Boolean);
     const observer = new IntersectionObserver(
       (entries) => {
@@ -246,7 +268,7 @@ function Navbar() {
   return (
     <header className={`nav ${scrolled ? 'nav--solid' : ''} ${open ? 'nav--open' : ''}`}>
       <div className="nav__inner wrap">
-        <a href="#top" className="nav__logo" aria-label="InterLab — início">
+        <a href={home ? '#top' : '/'} className="nav__logo" aria-label="InterLab — início">
           <img src="/assets/logo-white.svg" alt="InterLab — hackathon multidisciplinar" />
         </a>
 
@@ -254,16 +276,20 @@ function Navbar() {
           {NAV_LINKS.map((link) => (
             <a
               key={link.id}
-              href={`#${link.id}`}
+              href={`${base}#${link.id}`}
               className={active === link.id ? 'is-active' : ''}
+              aria-current={active === link.id ? 'true' : undefined}
               onClick={() => setOpen(false)}
             >
               {link.label}
             </a>
           ))}
+          <a href="/projetos" className={home ? '' : 'is-active'} aria-current={home ? undefined : 'page'}>
+            Projetos
+          </a>
         </nav>
 
-        <a href="#inscricao" className="btn btn--sm nav__cta">
+        <a href={`${base}#inscricao`} className="btn btn--sm nav__cta">
           Inscrever-me
           <Arrow size={16} />
         </a>
@@ -282,12 +308,16 @@ function Navbar() {
 
       <div className="nav__drawer" id="mobile-menu" hidden={!open}>
         {NAV_LINKS.map((link) => (
-          <a key={link.id} href={`#${link.id}`} onClick={() => setOpen(false)}>
+          <a key={link.id} href={`${base}#${link.id}`} onClick={() => setOpen(false)}>
             {link.label}
             <Arrow size={18} />
           </a>
         ))}
-        <a href="#inscricao" className="btn btn--primary nav__drawer-cta" onClick={() => setOpen(false)}>
+        <a href="/projetos" onClick={() => setOpen(false)}>
+          Projetos
+          <Arrow size={18} />
+        </a>
+        <a href={`${base}#inscricao`} className="btn btn--primary nav__drawer-cta" onClick={() => setOpen(false)}>
           Inscrever-me
           <Arrow size={18} />
         </a>
@@ -296,55 +326,18 @@ function Navbar() {
   );
 }
 
-const BRANCHES = [
-  { label: 'Ideias', x: '12%', y: '15%' },
-  { label: 'Soluções', x: '88%', y: '18%' },
-  { label: 'Transformações', x: '16%', y: '85%' },
-  { label: 'Impacto real', x: '86%', y: '81%' },
-];
-
 function Hero() {
   return (
     <section className="hero" id="top">
-      <div className="hero__grid" aria-hidden="true" />
-      <div className="hero__glow" aria-hidden="true" />
-
       <div className="wrap hero__inner">
-        <div className="hero__visual" aria-hidden="true">
-          <svg className="hero__branches" viewBox="0 0 1000 500" fill="none">
-            <path d="M392 190 Q300 158 192 94" />
-            <path d="M608 182 Q700 148 808 102" />
-            <path d="M396 314 Q312 350 256 402" />
-            <path d="M604 316 Q696 346 782 390" />
-            <circle cx="192" cy="94" r="3" />
-            <circle cx="808" cy="102" r="3" />
-            <circle cx="256" cy="402" r="3" />
-            <circle cx="782" cy="390" r="3" />
-          </svg>
-          <img src="/assets/hero-3d.png" alt="" className="hero__image" />
-          <div className="hero__nodes">
-            {BRANCHES.map((branch, i) => (
-              <span
-                className="hero__node"
-                key={branch.label}
-                style={{ '--x': branch.x, '--y': branch.y, '--i': i }}
-              >
-                <span className="hero__node-dot" />
-                {branch.label}
-              </span>
-            ))}
-          </div>
-        </div>
-
         <div className="hero__copy">
-          <p className="eyebrow">
-            <span className="dot" />
-            Hackathon multidisciplinar · AEUCAN
-          </p>
+          <p className="eyebrow">Hackathon multidisciplinar da AEUCAN</p>
 
           <h1 className="hero__title">
-            Uma ideia não chega.
-            <span className="accent">Transforma-a numa solução.</span>
+            Uma ideia não chega.{' '}
+            <span className="accent">
+              <span className="nowrap">Transforma-a</span> numa solução.
+            </span>
           </h1>
 
           <p className="hero__lede">
@@ -365,11 +358,10 @@ function Hero() {
             <div className="hero__meta-item">
               <CalendarIcon />
               <div>
-                <span>11 — 22 de Janeiro</span>
+                <span>11 a 22 de Janeiro</span>
                 <small>Duas semanas de atividade</small>
               </div>
             </div>
-            <div className="hero__meta-sep" aria-hidden="true" />
             <div className="hero__meta-item">
               <UsersIcon />
               <div>
@@ -379,18 +371,23 @@ function Hero() {
             </div>
           </div>
         </div>
+
+        <HeroVisual />
       </div>
 
-            <div className="hero__footer">
+      <div className="hero__footer">
         <div className="wrap hero__footer-inner">
           <span>Coordenação da Faculdade de Engenharia da AEUCAN</span>
-          <a href="https://whatsapp.com/channel/0029Vb8yA60LY6cxnqD4m82M" target="_blank" rel="noopener noreferrer">Descobrir o InterLab <Arrow size={16} /></a>
-        </div>
-        <div className="hero__footer__partners">
-          <a href="https://www.instagram.com/coordenacao_feucan?cnvx=dDB1cXpuZDBsY2pq" target="_blank" rel="noopener noreferrer" className="hero__foot-link">
-            <Instagram size={18} />
-            <span className="hero__foot-handle">@coordenacao_feucan</span>
-          </a>
+          <div className="hero__social">
+            <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+              <WhatsApp />
+              Canal no WhatsApp
+            </a>
+            <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
+              <Instagram />
+              @coordenacao_feucan
+            </a>
+          </div>
         </div>
       </div>
     </section>
@@ -399,14 +396,15 @@ function Hero() {
 
 function Marquee() {
   const items = ['Investigar', 'Colaborar', 'Experimentar', 'Construir'];
-  const row = [...items, ...items, ...items, ...items];
+  // Duas metades iguais, cada uma mais larga do que qualquer ecrã comum, para o ciclo não abrir falhas.
+  const row = Array.from({ length: 12 }, () => items).flat();
   return (
     <div className="marquee" aria-hidden="true">
       <div className="marquee__track">
         {row.map((item, i) => (
           <span key={`${item}-${i}`}>
             {item}
-            <b>✳</b>
+            <b>/</b>
           </span>
         ))}
       </div>
@@ -419,18 +417,15 @@ function About() {
     <section className="section section--light" id="sobre">
       <div className="wrap">
         <div className="section-head">
-          <p className="eyebrow eyebrow--dark" data-reveal>
-            <span className="dot" />
-            01 — O InterLab
+          <p className="eyebrow eyebrow--dark">
+            O InterLab
           </p>
           <div className="section-head__row">
-            <h2 data-reveal>
-              Um hackathon
-              multidisciplinar.
-              <span className="accent">Não só de</span>
-              <span className="accent">tecnologia.</span>
+            <h2>
+              Um hackathon multidisciplinar.
+              <span className="accent"> Não só de tecnologia.</span>
             </h2>
-            <p className="section-head__note" data-reveal>
+            <p className="section-head__note">
               Promovido pela Coordenação da Faculdade de Engenharia da AEUCAN, durante duas semanas.
             </p>
           </div>
@@ -452,20 +447,22 @@ function About() {
               outras perspetivas. É nesse encontro que o InterLab acontece.
             </p>
 
-            <div className="pillars">
-              {['Investigação', 'Colaboração', 'Experimentação', 'Construção'].map((p, i) => (
-                <span key={p} className="pillar">
-                  <b>0{i + 1}</b>
-                  {p}
-                </span>
+            <ul className="pillars">
+              {['Investigação', 'Colaboração', 'Experimentação', 'Construção'].map((p) => (
+                <li key={p} className="pillar">{p}</li>
               ))}
-            </div>
+            </ul>
           </div>
 
           <figure className="about__media" data-reveal>
-            <img src="/assets/evento.jpg" alt="Sessão do InterLab com um participante a apresentar" />
+            <img
+              src="/assets/evento.webp"
+              width="900"
+              height="600"
+              loading="lazy"
+              alt="Sessão do InterLab com um participante a apresentar"
+            />
             <figcaption>
-              <span className="dot" />
               Mais do que ter uma ideia, o desafio é transformá-la numa solução.
             </figcaption>
           </figure>
@@ -473,7 +470,7 @@ function About() {
 
         <div className="stats" data-reveal>
           <div className="stat">
-            <strong>04</strong>
+            <strong>4</strong>
             <span>Estudantes por equipa</span>
           </div>
           <div className="stat">
@@ -485,7 +482,7 @@ function About() {
             <span>Dias de atividade</span>
           </div>
           <div className="stat">
-            <strong>05</strong>
+            <strong>5</strong>
             <span>Sessões de formação</span>
           </div>
         </div>
@@ -500,30 +497,45 @@ function Schedule() {
       <div className="section-grid" aria-hidden="true" />
       <div className="wrap">
         <div className="section-head">
-          <p className="eyebrow" data-reveal>
-            <span className="dot" />
-            02 — Calendário
+          <p className="eyebrow">
+            Calendário
           </p>
           <div className="section-head__row">
-            <h2 data-reveal>
+            <h2>
               Três fases.
               <span className="accent"> Uma solução.</span>
             </h2>
-            <p className="section-head__note" data-reveal>
+            <p className="section-head__note">
               Da formação ao pitch final, cada fase prepara a seguinte. Guarda estas datas.
             </p>
           </div>
         </div>
 
+        <div className="days" aria-hidden="true" data-reveal>
+          {EVENT_DAYS.map(({ day, phase }) => (
+            <span className={`day ${phase ? `day--${phase}` : 'day--off'}`} key={day}>
+              {day}
+            </span>
+          ))}
+          {PHASES.map((phase) => (
+            <span
+              className={`days__label days__label--${phase.key}`}
+              style={{ gridColumn: `${phase.from - 10} / ${phase.to - 9}` }}
+              key={phase.key}
+            >
+              {phase.title}
+            </span>
+          ))}
+        </div>
+
         <div className="timeline">
           {PHASES.map((phase) => (
-            <article className="phase" key={phase.n} data-reveal>
-              <div className="phase__top">
-                <span className="phase__n">{phase.n}</span>
-                <span className="phase__tag">{phase.tag}</span>
-              </div>
-              <p className="phase__dates">{phase.dates}</p>
+            <article className={`phase phase--${phase.key}`} key={phase.key} data-reveal>
               <h3>{phase.title}</h3>
+              <p className="phase__dates">
+                {phase.dates}
+                <span>{phase.days}</span>
+              </p>
               <p className="phase__text">{phase.text}</p>
               <ul className="phase__list">
                 {phase.items.map((item) => (
@@ -538,10 +550,10 @@ function Schedule() {
         </div>
 
         <div className="schedule-note" data-reveal>
-          <span className="schedule-note__day">22/01</span>
+          <CalendarIcon />
           <p>
-            <strong>Dia da final.</strong> Apresentação ao júri, perguntas e respostas, e anúncio dos
-            vencedores. A entrada é aberta à comunidade universitária.
+            <strong>A final, a 22 de Janeiro, é aberta à comunidade universitária.</strong> Vem assistir
+            aos pitches e <a href="/projetos">votar no People&apos;s Choice</a>.
           </p>
         </div>
       </div>
@@ -554,16 +566,15 @@ function Rules() {
     <section className="section section--light" id="regulamento">
       <div className="wrap">
         <div className="section-head">
-          <p className="eyebrow eyebrow--dark" data-reveal>
-            <span className="dot" />
-            03 — Regulamento
+          <p className="eyebrow eyebrow--dark">
+            Regulamento
           </p>
           <div className="section-head__row">
-            <h2 data-reveal>
+            <h2>
               Quem pode participar
               <span className="accent"> e&nbsp;como.</span>
             </h2>
-            <p className="section-head__note" data-reveal>
+            <p className="section-head__note">
               Regras simples. O que conta é a vontade de investigar, colaborar e construir.
             </p>
           </div>
@@ -571,8 +582,7 @@ function Rules() {
 
         <div className="requirements">
           {REQUIREMENTS.map((req) => (
-            <article className="req" key={req.n} data-reveal>
-              <span className="req__n">{req.n}</span>
+            <article className="req" key={req.title} data-reveal>
               <h3>{req.title}</h3>
               <p>{req.text}</p>
             </article>
@@ -592,24 +602,16 @@ function Rules() {
             </div>
           </div>
 
-          <ol className="criteria__list">
-            {CRITERIA.map((c, i) => (
-              <li key={c}>
-                <span>{String(i + 1).padStart(2, '0')}</span>
-                {c}
-              </li>
+          <ul className="criteria__list">
+            {CRITERIA.map((c) => (
+              <li key={c}>{c}</li>
             ))}
-          </ol>
+          </ul>
         </div>
 
         <p className="rules-foot" data-reveal>
           O regulamento completo é partilhado com todos os participantes inscritos antes do início da
           atividade.
-          <br></br>
-          {/* <a className="rules-foot-link" href="https://www.instagram.com/coordenacao_feucan?cnvx=dDB1cXpuZDBsY2pq" target="_blank" rel="noopener noreferrer">
-            <Instagram size={18} />
-            <span className="hero__foot-handle">@coordenacao_feucan</span>
-          </a> */}
         </p>
       </div>
     </section>
@@ -622,17 +624,17 @@ function Prizes() {
       <div className="section-grid" aria-hidden="true" />
       <div className="wrap">
         <div className="section-head">
-          <p className="eyebrow" data-reveal>
-            <span className="dot" />
-            04 — Prémios
+          <p className="eyebrow">
+            Prémios
           </p>
           <div className="section-head__row">
-            <h2 data-reveal>
+            <h2>
               O trabalho merece
               <span className="accent"> reconhecimento.</span>
             </h2>
-            <p className="section-head__note" data-reveal>
-              Prémios em dinheiro, formação e oportunidades para dar continuidade ao projeto.
+            <p className="section-head__note">
+              Estão previstos <strong>1.200.000 AOA</strong> em prémios monetários, além de formação e
+              oportunidades para continuar o projeto.
             </p>
           </div>
         </div>
@@ -644,7 +646,7 @@ function Prizes() {
               <Trophy />
             </div>
             <p className="prize__amount">
-              1.000.000<span>,00 AOA</span>
+              1.000.000<span> AOA</span>
             </p>
             <p className="prize__desc">
               Para a equipa com a solução mais completa e relevante.
@@ -665,19 +667,20 @@ function Prizes() {
             <article className="prize prize--people" data-reveal>
               <span className="prize__badge prize__badge--soft">People&apos;s Choice</span>
               <p className="prize__amount">
-                200.000<span>,00 AOA</span>
+                200.000<span> AOA</span>
               </p>
               <p className="prize__desc">Escolhido pelo público durante a final.</p>
+              <a className="prize__link" href="/projetos">
+                Ver os projetos e votar
+                <Arrow size={16} />
+              </a>
             </article>
 
-            <article className="prize prize--total" data-reveal>
-              <p className="prize__label">Premiação monetária prevista</p>
-              <p className="prize__amount">
-                1.200.000<span>,00 AOA</span>
-              </p>
+            <article className="prize prize--others" data-reveal>
+              <h3>Segundo e terceiro lugares</h3>
               <p className="prize__desc">
-                O segundo e terceiro lugares podem ainda receber equipamentos, formações, vouchers,
-                certificações ou outras oportunidades dos parceiros.
+                Podem ainda receber equipamentos, formações, vouchers, certificações ou outras
+                oportunidades dos parceiros.
               </p>
             </article>
           </div>
@@ -692,17 +695,16 @@ function People() {
     <section className="section section--light" id="jurados">
       <div className="wrap">
         <div className="section-head">
-          <p className="eyebrow eyebrow--dark" data-reveal>
-            <span className="dot" />
-            05 — Pessoas
+          <p className="eyebrow eyebrow--dark">
+            Pessoas
           </p>
           <div className="section-head__row">
-            <h2 data-reveal>
+            <h2>
               Jurados, mentores
               <span className="accent"> e&nbsp;formadores.</span>
             </h2>
-            <p className="section-head__note" data-reveal>
-              Profissionais e académicos que acompanham os participantes em todo o processo.
+            <p className="section-head__note">
+              Profissionais e académicos que acompanham os participantes em todo o processo. Os nomes são anunciados em breve.
             </p>
           </div>
         </div>
@@ -710,16 +712,9 @@ function People() {
         <div className="roles">
           {ROLES.map((role) => (
             <article className="role" key={role.key} data-reveal>
-              <div className="role__avatar" aria-hidden="true">
-                <img src="/assets/icon-green.svg" alt="" />
-              </div>
-              <p className="role__kicker">{role.kicker}</p>
               <h3>{role.title}</h3>
+              <p className="role__when">{role.when}</p>
               <p className="role__text">{role.text}</p>
-              <p className="role__status">
-                <span className="dot" />
-                Nomes a anunciar
-              </p>
             </article>
           ))}
         </div>
@@ -745,6 +740,7 @@ function People() {
 }
 
 function PartnerDialog({ onClose }) {
+  const panelRef = useRef(null);
   const [form, setForm] = useState(initialPartner);
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(null);
@@ -752,6 +748,19 @@ function PartnerDialog({ onClose }) {
   useEffect(() => {
     const onKey = (event) => {
       if (event.key === 'Escape') onClose();
+      if (event.key !== 'Tab' || !panelRef.current) return;
+      // Mantém o foco dentro do diálogo enquanto está aberto.
+      const items = panelRef.current.querySelectorAll('button, input, select, textarea, a[href]');
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = panelRef.current.contains(document.activeElement);
+      if (event.shiftKey && (!inside || document.activeElement === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     document.body.classList.add('modal-open');
@@ -783,12 +792,20 @@ function PartnerDialog({ onClose }) {
     return next;
   };
 
+  // Valida cada campo preenchido ao sair dele, sem esperar pela submissão.
+  const onBlur = (event) => {
+    const { name, value, type } = event.target;
+    if (!name || type === 'radio' || type === 'checkbox' || !value.trim()) return;
+    const message = validate()[name];
+    if (message) setErrors((current) => ({ ...current, [name]: message }));
+  };
+
   const onSubmit = (event) => {
     event.preventDefault();
     const next = validate();
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      document.querySelector('.modal [aria-invalid="true"]')?.focus();
+      focusFirstError('.modal');
       return;
     }
     const record = { ...form, submittedAt: new Date().toISOString() };
@@ -807,7 +824,13 @@ function PartnerDialog({ onClose }) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="modal__panel" role="dialog" aria-modal="true" aria-labelledby="parceiro-titulo">
+      <div
+        className="modal__panel"
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="parceiro-titulo"
+      >
         <button type="button" className="modal__close" onClick={onClose} aria-label="Fechar">
           <CloseIcon />
         </button>
@@ -818,10 +841,9 @@ function PartnerDialog({ onClose }) {
               <Check size={26} />
             </span>
             <p className="eyebrow eyebrow--dark">
-              <span className="dot" />
               Pedido registado
             </p>
-            <h3>Obrigado, {submitted.nome.split(' ')[0]}.</h3>
+            <h3 id="parceiro-titulo">Obrigado, {submitted.nome.split(' ')[0]}.</h3>
             <p>
               Registámos o interesse de <strong>{submitted.organizacao}</strong>. A organização do
               InterLab entra em contacto através de <strong>{submitted.email}</strong>.
@@ -835,10 +857,9 @@ function PartnerDialog({ onClose }) {
             </button>
           </div>
         ) : (
-          <form className="form" onSubmit={onSubmit} noValidate>
+          <form className="form" onSubmit={onSubmit} onBlur={onBlur} noValidate>
             <div className="modal__head">
               <p className="eyebrow eyebrow--dark">
-                <span className="dot" />
                 Parceria
               </p>
               <h3 id="parceiro-titulo">Quero ser parceiro</h3>
@@ -982,22 +1003,31 @@ function PartnerDialog({ onClose }) {
 
 function Partners() {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef(null);
+
+  const openDialog = (event) => {
+    triggerRef.current = event.currentTarget;
+    setOpen(true);
+  };
+  const closeDialog = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }, []);
 
   return (
     <section className="section section--dark" id="parceiros">
       <div className="section-grid" aria-hidden="true" />
       <div className="wrap">
         <div className="section-head">
-          <p className="eyebrow" data-reveal>
-            <span className="dot" />
-            06 — Parceiros
+          <p className="eyebrow">
+            Parceiros
           </p>
           <div className="section-head__row">
-            <h2 data-reveal>
+            <h2>
               Não procuramos apenas patrocinadores.
               <span className="accent"> Procuramos parceiros do processo.</span>
             </h2>
-            <p className="section-head__note" data-reveal>
+            <p className="section-head__note">
               Procuramos organizações interessadas em construir esta experiência com os estudantes.
             </p>
           </div>
@@ -1037,11 +1067,10 @@ function Partners() {
 
         <div className="logos" data-reveal>
           {['Parceiro principal', 'Apoio', 'Media partner'].map((slot) => (
-            <div className="logo-slot" key={slot}>
-              <img src="/assets/icon-white.svg" alt="" aria-hidden="true" />
+            <button type="button" className="logo-slot" key={slot} onClick={openDialog}>
               <span>{slot}</span>
               <small>Espaço disponível</small>
-            </div>
+            </button>
           ))}
         </div>
 
@@ -1049,14 +1078,14 @@ function Partners() {
           <p>
             O teu logotipo pode estar aqui. Fala com a organização e junta-te ao InterLab.
           </p>
-          <button type="button" className="btn btn--primary" onClick={() => setOpen(true)}>
+          <button type="button" className="btn btn--primary" onClick={openDialog}>
             Quero ser parceiro
             <Arrow />
           </button>
         </div>
       </div>
 
-      {open && <PartnerDialog onClose={() => setOpen(false)} />}
+      {open && <PartnerDialog onClose={closeDialog} />}
     </section>
   );
 }
@@ -1094,13 +1123,20 @@ function Register() {
     return next;
   };
 
+  // Valida cada campo preenchido ao sair dele, sem esperar pela submissão.
+  const onBlur = (event) => {
+    const { name, value, type } = event.target;
+    if (!name || type === 'radio' || type === 'checkbox' || !value.trim()) return;
+    const message = validate()[name];
+    if (message) setErrors((current) => ({ ...current, [name]: message }));
+  };
+
   const onSubmit = (e) => {
     e.preventDefault();
     const next = validate();
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      const first = document.querySelector('.field [aria-invalid="true"]');
-      if (first) first.focus();
+      focusFirstError('#inscricao');
       return;
     }
     const record = { ...form, submittedAt: new Date().toISOString() };
@@ -1126,8 +1162,7 @@ function Register() {
       <div className="wrap register__inner">
         <div className="register__copy" data-reveal>
           <p className="eyebrow eyebrow--dark">
-            <span className="dot" />
-            07 — Inscrição
+            Inscrição
           </p>
           <h2>
             Dá o primeiro passo.
@@ -1155,9 +1190,9 @@ function Register() {
 
           <div className="register__contact">
             <span>Dúvidas?</span>
-            <a className="rules-foot-link" href="https://www.instagram.com/coordenacao_feucan?cnvx=dDB1cXpuZDBsY2pq" target="_blank" rel="noopener noreferrer">
+            <a className="handle-link" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
               <Instagram size={18} />
-              <span className="hero__foot-handle">@coordenacao_feucan</span>
+              @coordenacao_feucan
             </a>
           </div>
         </div>
@@ -1169,7 +1204,6 @@ function Register() {
                 <Check size={26} />
               </span>
               <p className="eyebrow eyebrow--dark">
-                <span className="dot" />
                 Inscrição submetida
               </p>
               <h3>Bem-vindo ao InterLab, {submitted.nome.split(' ')[0]}.</h3>
@@ -1187,7 +1221,7 @@ function Register() {
               </button>
             </div>
           ) : (
-            <form className="form" onSubmit={onSubmit} noValidate>
+            <form className="form" onSubmit={onSubmit} onBlur={onBlur} noValidate>
               <div className="form__head">
                 <h3>Formulário de inscrição</h3>
                 <span>Demora cerca de 3 minutos</span>
@@ -1233,6 +1267,7 @@ function Register() {
                     type="tel"
                     value={form.telefone}
                     onChange={update}
+                    inputMode="tel"
                     placeholder="+244 900 000 000"
                     aria-invalid={Boolean(errors.telefone)}
                     aria-describedby={errors.telefone ? 'telefone-error' : undefined}
@@ -1301,6 +1336,7 @@ function Register() {
                       checked={form.equipa === 'sim'}
                       onChange={update}
                       aria-invalid={Boolean(errors.equipa)}
+                      aria-describedby={errors.equipa ? 'equipa-escolha-error' : undefined}
                     />
                     Sim, já tenho equipa
                   </label>
@@ -1312,11 +1348,12 @@ function Register() {
                       checked={form.equipa === 'nao'}
                       onChange={update}
                       aria-invalid={Boolean(errors.equipa)}
+                      aria-describedby={errors.equipa ? 'equipa-escolha-error' : undefined}
                     />
                     Ainda não, quero juntar-me
                   </label>
                 </div>
-                {errors.equipa && <p className="error">{errors.equipa}</p>}
+                {errors.equipa && <p className="error" id="equipa-escolha-error">{errors.equipa}</p>}
               </fieldset>
 
               {form.equipa === 'sim' && (
@@ -1355,13 +1392,14 @@ function Register() {
                     checked={form.consent}
                     onChange={update}
                     aria-invalid={Boolean(errors.consent)}
+                    aria-describedby={errors.consent ? 'consent-error' : undefined}
                   />
                   <span>
                     Autorizo o uso dos meus dados para a organização do InterLab e aceito o regulamento
-                    de participação. *
+                    de participação.&nbsp;*
                   </span>
                 </label>
-                {errors.consent && <p className="error">{errors.consent}</p>}
+                {errors.consent && <p className="error" id="consent-error">{errors.consent}</p>}
               </div>
 
               <button type="submit" className="btn btn--primary form__submit">
@@ -1377,7 +1415,8 @@ function Register() {
   );
 }
 
-function Footer() {
+export function Footer({ home = true }) {
+  const base = home ? '' : '/';
   return (
     <footer className="footer">
       <div className="wrap">
@@ -1393,16 +1432,17 @@ function Footer() {
           <div className="footer__nav">
             <h4>Navegar</h4>
             {NAV_LINKS.map((link) => (
-              <a key={link.id} href={`#${link.id}`}>{link.label}</a>
+              <a key={link.id} href={`${base}#${link.id}`}>{link.label}</a>
             ))}
-            <a href="#inscricao">Inscrição</a>
+            <a href="/projetos">Projetos e votação</a>
+            <a href={`${base}#inscricao`}>Inscrição</a>
           </div>
 
           <div className="footer__nav">
             <h4>Contacto</h4>
-            <a className="rules-foot-link" href="https://www.instagram.com/coordenacao_feucan?cnvx=dDB1cXpuZDBsY2pq" target="_blank" rel="noopener noreferrer">
+            <a className="handle-link" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
               <Instagram size={18} />
-              <span className="hero__foot-handle">@coordenacao_feucan</span>
+              @coordenacao_feucan
             </a>
             <span>Coordenação da Faculdade de Engenharia · AEUCAN</span>
             <span>Luanda, Angola</span>
@@ -1412,7 +1452,7 @@ function Footer() {
         <div className="footer__bottom">
           <span>© {new Date().getFullYear()} InterLab · AEUCAN</span>
           <span>Identidade visual: Crhisvan</span>
-          <a href="#top">Voltar ao topo <Arrow size={14} /></a>
+          <a href="#top">Voltar ao topo</a>
         </div>
       </div>
     </footer>
@@ -1424,6 +1464,12 @@ function Footer() {
 /* ------------------------------------------------------------------ */
 
 export default function App() {
+  // Quem chega de outra página com uma âncora (/#calendario) cai na secção certa.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'instant' });
+  }, []);
+
   useEffect(() => {
     const els = Array.from(document.querySelectorAll('[data-reveal]'));
     if (!('IntersectionObserver' in window)) {
@@ -1453,6 +1499,7 @@ export default function App() {
         <Hero />
         <Marquee />
         <About />
+        <TeamScene />
         <Schedule />
         <Rules />
         <Prizes />
