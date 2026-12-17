@@ -412,7 +412,8 @@ export function createApp({
       if (route === 'GET parceiros') return send(res, 200, { parceiros: [] });
       if (route === 'POST inscricoes' || route === 'POST parcerias')
         fail(503, 'Ainda não estamos a receber pedidos pelo site. Fala connosco no Instagram.');
-      fail(503, 'Falta ligar a base de dados do site. Vê "Alojamento" no README.');
+      console.error('Falta TURSO_DATABASE_URL. Vê "Alojamento" no README.');
+      fail(503, 'O painel não está disponível. Fala com quem gere o site.');
     }
     await ready();
     if (path.startsWith('admin/')) return admin(req, res, `${req.method} ${path.slice(6)}`);

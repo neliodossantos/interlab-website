@@ -70,11 +70,14 @@ export function createAccounts({ database, masterKey, same, limiter }) {
 
     // Primeira conta, ou recuperação de acesso, com a ADMIN_PASSWORD do servidor.
     async claim(data, ip) {
-      if (!masterKey) fail(503, 'Define ADMIN_PASSWORD no servidor, com pelo menos 10 caracteres.');
+      if (!masterKey) {
+        console.error('Falta definir ADMIN_PASSWORD, com pelo menos 10 caracteres.');
+        fail(503, 'A criação de contas não está disponível. Fala com quem gere o site.');
+      }
       await guard(ip);
       if (!same(data.chave ?? '', masterKey)) {
         await failures.hit(ip);
-        fail(401, 'A chave do servidor está incorreta.', 'chave');
+        fail(401, 'A chave de acesso está incorreta.', 'chave');
       }
       const { nome, email } = person(data);
       const hash = await hashPassword(newPassword(data, 'password'));

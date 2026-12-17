@@ -45,7 +45,7 @@ DATA_DIR=data-demo ADMIN_PASSWORD=demonstracao npm run dev
 
 ### Acesso ao painel
 
-Cada organizador tem a sua conta. Para criar a primeira, abre `/organizacao`, escolhe "Primeiro acesso ou palavra-passe esquecida" e usa o valor de `ADMIN_PASSWORD` como chave do servidor. As outras contas criam-se no separador Organizadores. A mesma chave serve para recuperar o acesso, por isso não a partilhes.
+Cada organizador tem a sua conta. Para criar a primeira, abre `/organizacao`, escolhe "Primeiro acesso ou palavra-passe esquecida" e usa o valor de `ADMIN_PASSWORD` como chave de acesso. As outras contas criam-se no separador Organizadores. A mesma chave serve para recuperar o acesso, por isso não a partilhes.
 
 ### No dia da final
 
@@ -62,7 +62,7 @@ As contagens só são visíveis no painel até à divulgação.
 
 #### Vercel
 
-O `vercel.json` liga as páginas e a API (`api/index.mjs`). No Vercel o disco não guarda nada, por isso os dados e as imagens ficam numa base de dados Turso. Enquanto ela não estiver ligada, `/projetos` mostra "em breve" e o painel avisa que falta configurar.
+O `vercel.json` liga as páginas e a API (`api/index.mjs`). No Vercel o disco não guarda nada, por isso os dados e as imagens ficam numa base de dados Turso. Enquanto ela não estiver ligada, `/projetos` mostra "em breve" e o painel fica indisponível.
 
 1. No projeto do Vercel, abre **Storage**, cria uma base de dados **Turso** e liga-a ao projeto, só no ambiente Production. A função corre em `iad1` (Virgínia), junto da base de dados em `us-east-1`. Se mudares a região de uma, muda a da outra no `vercel.json`.
 2. Em **Settings → Environment Variables**, confirma que existem `TURSO_DATABASE_URL` e `TURSO_AUTH_TOKEN`, e acrescenta `ADMIN_PASSWORD` (mínimo 10 caracteres).

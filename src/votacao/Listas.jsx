@@ -318,13 +318,13 @@ export function Login({ onLogin }) {
       <div className="register__card">
         <img src="/assets/logo-color.svg" alt="InterLab" />
         <h1>{first ? 'Criar ou recuperar acesso' : 'Painel da organização'}</h1>
-        {first && <p>A chave do servidor é o valor de ADMIN_PASSWORD. Se o email já tiver conta, a palavra-passe é substituída.</p>}
+        {first && <p>Precisas da chave de acesso, que só a organização tem. Se já tens conta, usa o mesmo email para definir uma palavra-passe nova.</p>}
         <SmallForm
           key={String(first)}
           action={first ? 'Guardar e entrar' : 'Entrar'}
           onSubmit={async (form) => onLogin(await api(first ? 'admin/conta' : 'admin/login', { method: 'POST', data: form }))}
           fields={first ? [
-            { name: 'chave', label: 'Chave do servidor', type: 'password', autoComplete: 'off' },
+            { name: 'chave', label: 'Chave de acesso', type: 'password', autoComplete: 'off' },
             { name: 'nome', label: 'Nome', autoComplete: 'name' },
             ...account,
           ] : account}
